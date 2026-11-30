@@ -7,11 +7,6 @@ frontend/*.tsbuildinfo
 !frontend/.env.example
 frontend/.npm-cache/
 
-.claude/settings.local.json
-
 # Obsidian: estado local del workspace
 .obsidian/workspace*.json
 .obsidian/cache
-
-# Graphify: grafo local, se regenera con `graphify update .`
-graphify-out/
