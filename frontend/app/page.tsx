@@ -1,4 +1,5 @@
 import { ApiError, site, type Event } from '../lib/api';
+import { listingPath } from '../lib/listing-path.mjs';
 import Search from './search';
 import { Card, Failure } from './components';
 import HomeDecor from './home-decor';
@@ -65,7 +66,7 @@ export default async function Home() {
         <Search action="/explorar" />
         <div className="chips">
           {home.top_brands.map(brand => (
-            <a className="chip" key={brand.slug} href={`/explorar?marca=${encodeURIComponent(brand.slug)}`}>
+            <a className="chip" key={brand.slug} href={listingPath('/explorar', { marca: brand.slug })}>
               {brand.name} <span className="n">{brand.count}</span>
             </a>
           ))}

@@ -11,6 +11,7 @@ Sitio que compara precios de skincare y cosmética asiática en unas 20 tiendas 
 - Guarda el historial de precios, así una "oferta" se mide contra lo que costaba antes y no contra el precio tachado de la tienda.
 - Respeta las reglas de cada sitio: revisa el `robots.txt`, se identifica con un User-Agent honesto, deja de pedir si la tienda lo bloquea y nunca intenta evadir un bloqueo.
 - En las tiendas Shopify, el bot firma sus peticiones con Web Bot Auth (Ed25519), como pide Shopify a los bots.
+- Está pensado para buscadores: sitemap, datos estructurados de producto, URL limpias por marca y tipo (`/marcas/cosrx`), imagen para compartir y aviso a Bing por IndexNow cuando cambian los precios.
 
 ## Tecnologías
 

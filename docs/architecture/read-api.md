@@ -12,10 +12,10 @@ Mantener el servidor ligado a `127.0.0.1`: esta API no convierte `http.server` e
 
 | GET | Respuesta |
 | --- | --- |
-| `/api/v1/products` | `items`, `total`, `page`, `page_size`, `pages`, `facets` |
+| `/api/v1/products` | `items`, `total`, `page`, `page_size`, `pages`, `facets`, `overview` (`Catalog.overview`: tiendas chilenas con stock y precio confirmado más bajo de toda la lista, no solo de la página) |
 | `/api/v1/products/<id>` | `product`, `requested_id`, `canonical_id` |
 | `/api/v1/products/<id>/history` | `stores`, `page`, `limit`, `requested_id`, `canonical_id` |
-| `/api/v1/site` | `home`, `brands`, `stores`, `events`, `live_event`, `legal`, `shipping_reviewed`, `operator_missing_fields` |
+| `/api/v1/site` | `home`, `brands`, `kinds` (tipos con stock por sección, `{name, count}`, el mismo número que `?tipo=`), `stores`, `events`, `live_event`, `legal`, `shipping_reviewed`, `operator_missing_fields` |
 | `/api/v1/favorites?ids=<id>,<id>` | `items`, `resolutions`, `missing_ids` |
 | `/api/v1/suggestions?q=<texto>` | `query`, `items`, `sections` |
 | `/api/v1/sitemap` | `products`: `{id, lastmod}` de los productos que alguna tienda chilena aún lista (`Product.listed_in_chile`, con o sin stock y aunque esté sin conexión); `lastmod` es el día local de su último cambio de precio, stock o precio tachado |

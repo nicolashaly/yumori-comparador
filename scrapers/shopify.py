@@ -2,18 +2,21 @@
 import re
 import time
 
-from scrapers.common import gtin, images_of, text_of
+from scrapers.common import ScrapeCompletion, gtin, images_of, text_of
 from scrapers.http import DELAY, get
 
 
 def shopify(domain, currency="CLP", vendor=None):
     """currency="USD" guarda centavos de dólar. vendor fuerza la marca en tiendas oficiales de una sola marca ("COSRX official" -> "COSRX")."""
-    page = 1
+    page, last = 1, None
     mult = 100 if currency == "USD" else 1
     while True:
         products = get(f"https://{domain}/products.json?limit=250&page={page}", sign=True)["products"]
         if not products:
-            return
+            # Solo una última página corta prueba que se leyó todo (Bom Beauty: 76 -> 58 de verdad, sin quedar parcial por el 80%).
+            # Sin productos, o vacía justo tras una llena, puede ser un corte: decide la regla del 80% de db.short_read.
+            return ScrapeCompletion(complete=last is not None and last < 250)
+        last = len(products)
         for p in products:
             if p.get("product_type") == "FREEGIFT_HIDDEN":  # regalos ocultos de tiendas oficiales
                 continue

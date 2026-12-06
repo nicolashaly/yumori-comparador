@@ -72,6 +72,13 @@ def test_empty_brand_is_a_full_read():
     assert not any("sin leer" in m for m in logs)
 
 
+def test_brand_redirected_to_home_is_a_full_read():
+    home = '<body id="html-body" class="cms-home page-layout-1column cms-index-index">portada</body>'  # DBS ya no tiene la marca (26-nov-2026)
+    items, logs, done = run_adapter({"anua": page(), "elizavecca": home})
+    assert len(items) == 3 and any("elizavecca: 0 productos (la marca redirige a la portada" in m for m in logs)
+    assert not any("sin leer" in m for m in logs)
+
+
 def test_page_without_tiles_nor_empty_notice_counts_as_unread():
     items, logs, done = run_adapter({"anua": page(), "cosrx": "<html><body>otro diseño</body></html>"})
     assert len(items) == 3 and done.partial  # no se infiere que COSRX se vació en DBS

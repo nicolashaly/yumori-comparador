@@ -42,6 +42,8 @@ mv ~/yumori/data/yumori.db.nueva ~/yumori/data/yumori.db   # mv en la misma carp
 ```
 ### Automático al terminar el scraping (`publish_db.py`)
 Al final de una corrida **completa** (`scrape.py` sin dominio), `scrape.py` llama a `publish_db.py`, que hace lo del ejemplo: copia consistente con `backup`, comprueba que no esté dañada ni vacía, la sube por `scp` como `yumori.db.nueva` y la mueve a `yumori.db` por `ssh`. Todo queda en `data/yumori.log` (`publicar: base subida ...` o `publicar: ERROR ...`). Un fallo de subida nunca interrumpe ni invalida el scraping. Sirve también a mano: `python publish_db.py`.
+
+Después de subir, avisa a **IndexNow** (Bing, Yandex, Seznam…) las fichas cuyo `lastmod` del sitemap es hoy (`indexnow: N fichas avisadas` o `indexnow: ERROR` en el registro; nunca lanza). La clave está en `frontend/public/indexnow.txt` y Next la sirve en `/indexnow.txt`: es pública por diseño del protocolo y solo permite avisar URL de `yumori.cl`. Para cambiarla basta reemplazar el archivo y desplegar.
 - **Activarlo en un PC:** crear `data/publish.json` (git lo ignora; sin ese archivo no hace nada):
   ```json
   {"host": "<IP elástica>", "user": "ubuntu", "key": "C:\ruta\llave.pem", "remote_dir": "yumori/data"}

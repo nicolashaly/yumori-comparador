@@ -25,11 +25,12 @@ COPY --from=build --chown=node:node /app/.next ./.next
 COPY --from=build --chown=node:node /app/public ./public
 
 # Menos superficie y sin hallazgos altos o críticos de Trivy (.github/workflows/security.yml):
-# - se actualiza perl-base, del sistema de la imagen base;
+# - se actualiza todo el sistema de la imagen base (`apt-get upgrade`, igual que la imagen de la API): antes solo perl-base,
+#   y cada CVE nueva de Debian (libpam, CVE-2025-6020, nov-2026) volvía a cortar el CI;
 # - se quitan npm, corepack y yarn, que el servidor no usa (arranca con `node`, no con `npm start`) y cuyos paquetes
 #   internos eran los hallazgos altos del análisis de la imagen. Las etapas anteriores sí los usan; esta es la imagen final.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade perl-base \
+    && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/* \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
     && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg

@@ -35,14 +35,18 @@ EVENTS = [
     # previa desde el 1-oct: Arumi (58 bajas el 1-oct) y Sokobox (835, el 2-oct) adelantaron sus rebajas
     {"slug": "cyber", "name": "Cyber", "start": "2026-10-05", "end": "2026-10-07", "early": "2026-10-01", "theme": "cyber"},
 ]
+# Previa de Black Friday por año (la "Black Week"): anotarla cuando las tiendas adelanten sus rebajas.
+# 2026: desde el lunes 23-nov bajaron Ahumada (78) y Farmaloop (15); el 24 Quecoreana (110), y el 26 Sokobox (943) y Rakuen (528).
+BLACK_FRIDAY_EARLY = {2026: "2026-11-23"}
 
 
 def black_friday(year):
     """Black Friday: el viernes siguiente al cuarto jueves de noviembre (Acción de Gracias en EE.UU.), hasta el lunes (Cyber Monday)."""
     nov1 = date(year, 11, 1)
     thursday = nov1 + timedelta(days=(3 - nov1.weekday()) % 7 + 21)
-    return {"slug": "black-friday", "name": "Black Friday", "start": (thursday + timedelta(days=1)).isoformat(),
-            "end": (thursday + timedelta(days=4)).isoformat(), "theme": "black-friday"}
+    ev = {"slug": "black-friday", "name": "Black Friday", "start": (thursday + timedelta(days=1)).isoformat(),
+          "end": (thursday + timedelta(days=4)).isoformat(), "theme": "black-friday"}
+    return {**ev, "early": BLACK_FRIDAY_EARLY[year]} if year in BLACK_FRIDAY_EARLY else ev
 
 
 def all_events(today=None):
@@ -748,6 +752,14 @@ class Catalog:
         out.sort(key=keys.get(sort) or (lambda p: (-len(p.offers) * bool(p.in_stock), not p.in_stock, words(p.name))))
         start = (page - 1) * PAGE_SIZE
         return out[start:start + PAGE_SIZE], len(out)
+
+    def overview(self, q="", **filters):
+        """Resumen de lo que lista search() con estos filtros (mismo _match): tiendas chilenas con stock y el precio más bajo
+        confirmado. Sin conexión, ya no listado o anómalo no cuenta (available=False), ni la estimación del extranjero ni el
+        precio con tarjeta. Es el texto propio de los listados por marca y tipo."""
+        filters["tokens"] = words(q).split()
+        offers = [o for p in self.products if self._match(p, **filters) for o in p.in_stock]
+        return {"stores": len({o.store for o in offers}), "min_price": min((o.price for o in offers), default=None)}
 
     def deal_picks(self, n=24, seed=None, section="asiatica", per_brand=2):
         """Productos para la franja de ofertas del inicio: el mejor precio de hoy bajó al menos DEAL_SHOW% frente a nuestro historial, con

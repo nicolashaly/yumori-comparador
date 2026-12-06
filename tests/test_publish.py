@@ -31,7 +31,7 @@ def setup(config=CFG, listings=True):
         if config is not None:
             (tmp / "publish.json").write_text(json.dumps(config), encoding="utf-8")
         with patch.object(publish_db, "DB", tmp / "yumori.db"), patch.object(publish_db, "COPY", tmp / "yumori-subir.db"), \
-                patch.object(publish_db, "CONFIG", tmp / "publish.json"), patch.object(publish_db, "log"):
+                patch.object(publish_db, "CONFIG", tmp / "publish.json"), patch.object(publish_db, "log"),                 patch.object(publish_db.urllib.request, "urlopen", side_effect=AssertionError("sin red en las pruebas")):
             yield tmp
 
 
@@ -64,3 +64,36 @@ def test_empty_database_is_not_uploaded():
     with setup(listings=False), patch.object(publish_db.subprocess, "run") as run:
         assert publish_db.publish() is False
         run.assert_not_called()
+
+
+def test_indexnow_lists_only_products_that_changed_that_day():
+    with setup():  # save() anota el precio con la hora actual: su lastmod es hoy
+        [url] = publish_db.changed_urls()
+        assert url.startswith("https://yumori.cl/p/")
+        assert publish_db.changed_urls(day="2030-01-01") == []
+
+
+def test_indexnow_posts_the_public_key_and_never_raises():
+    urls = ["https://yumori.cl/p/0123456789"]
+    with setup(), patch.object(publish_db, "changed_urls", return_value=urls),             patch.object(publish_db.urllib.request, "urlopen") as urlopen, patch.object(publish_db, "log") as log:
+        publish_db.notify_indexnow()
+        req = urlopen.call_args.args[0]
+        body = json.loads(req.data)
+        assert req.full_url == "https://api.indexnow.org/indexnow" and req.get_method() == "POST"
+        assert body == {"host": "yumori.cl", "key": publish_db.KEY_FILE.read_text(encoding="ascii").strip(),
+                        "keyLocation": "https://yumori.cl/indexnow.txt", "urlList": urls}
+        assert req.get_header("User-agent").startswith("YumoriBot/")
+        assert 8 <= len(body["key"]) <= 128 and body["key"].isalnum()  # formato que exige IndexNow
+        urlopen.side_effect = OSError("caído")
+        publish_db.notify_indexnow()  # no lanza: la base ya se publicó
+        assert "indexnow: ERROR" in log.call_args.args[0]
+        log.reset_mock()
+        with patch.object(publish_db, "changed_urls", return_value=[]):
+            publish_db.notify_indexnow()
+        log.assert_not_called()
+
+
+def test_publish_notifies_indexnow_after_uploading():
+    with setup(), patch.object(publish_db.subprocess, "run"), patch.object(publish_db, "notify_indexnow") as notify:
+        assert publish_db.publish() is True
+        notify.assert_called_once()

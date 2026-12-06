@@ -61,6 +61,16 @@ def test_shopify_usd_official_store():
     with mock.patch.object(shopify, "get", lambda url, **kw: next(pages)), mock.patch.object(shopify.time, "sleep", lambda s: None):
         clp = list(shopify.shopify("tienda.cl"))
     assert [i["compare_at"] for i in clp] == [None, None, 22000]
+    # llegar a la página vacía es haber leído todo: una tienda que se achicó (Bom Beauty, 76 -> 58) no queda "parcial" por la regla del 80%
+    from scrape import collect
+    pages = iter([{"products": [prod("Crema", "24900", None)]}, {"products": []}])
+    with mock.patch.object(shopify, "get", lambda url, **kw: next(pages)), mock.patch.object(shopify.time, "sleep", lambda s: None):
+        assert collect(shopify.shopify("tienda.cl"))[1].complete
+    # pero una vacía justo tras una página llena (250), o una tienda sin nada, puede ser un corte: no se certifica
+    for seq in ([{"products": [prod("Crema", "24900", None)] * 250}, {"products": []}], [{"products": []}]):
+        pages = iter(seq)
+        with mock.patch.object(shopify, "get", lambda url, **kw: next(pages)), mock.patch.object(shopify.time, "sleep", lambda s: None):
+            assert not collect(shopify.shopify("tienda.cl"))[1].complete
 
 
 def test_gtin_canonical_form_and_rejects():

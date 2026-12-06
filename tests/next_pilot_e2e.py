@@ -260,13 +260,18 @@ def verify(origin, api_origin, pid, alias):
     assert get(origin + "/p/fffffffffe")[0] == 404
     status, html, _ = get(origin + "/explorar?pagina=0")
     assert status == 200 and "inválidos" in Document(html).visible.lower(), (status, html[:500])
-    # Listados por marca: título propio (no el genérico compartido) e indexable; una marca inexistente, noindex.
+    # Listados por marca: ruta limpia (la forma vieja ?marca= redirige), título propio e indexable; una marca inexistente, 404.
     brand = site["brands"]["asiatica"][0]
     robots = lambda doc: next((a.get("content") for t, a in doc.elements if t == "meta" and a.get("name") == "robots"), "")
-    html = get(origin + f"/explorar?marca={brand['slug']}")[1]
+    status, _, _, headers = get(origin + f"/explorar?marca={brand['slug']}&seccion=asiatica&packs=0&q=", headers=True, redirect=False)
+    assert status == 308 and headers.get("Location") == f"/marcas/{brand['slug']}", (status, headers)
+    status, html, final = get(origin + f"/explorar?marca={brand['slug']}")
     title = re.search(r"<title>(.*?)</title>", html).group(1)
+    assert status == 200 and final.endswith(f"/marcas/{brand['slug']}"), final
     assert title.startswith(f"{brand['name']}: precios en Chile") and "noindex" not in robots(Document(html)), title
-    assert "noindex" in robots(Document(get(origin + "/explorar?marca=no-existe-fixture")[1]))
+    assert re.search(r'<link rel="canonical" href="[^"]*/marcas/' + re.escape(brand["slug"]) + '"', html), "canónica limpia"
+    assert get(origin + "/explorar?marca=no-existe-fixture")[0] == 404
+    assert get(origin + "/marcas/no-existe-fixture")[0] == 404
     # El título de una marca no se arrastra a las visitas siguientes (pasó en producción el 2026-11-25).
     html = get(origin + "/explorar?marca=no-existe-fixture")[1] + get(origin + "/explorar")[1]
     assert brand["name"] not in "".join(re.findall(r"<title>(.*?)</title>", html)), re.findall(r"<title>(.*?)</title>", html)

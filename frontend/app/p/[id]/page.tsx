@@ -1,10 +1,11 @@
 import { notFound, permanentRedirect } from 'next/navigation';
+import { listingPath } from '../../../lib/listing-path.mjs';
 import { ApiError, Detail, Offer, product, safeUrl } from '../../../lib/api';
 import { Card, CatalogMetadata, Failure, Price } from '../../components';
 import { FavoriteButton } from '../../favorites-client';
 import ProductHistory from '../../product-history';
 import ProductGallery from '../../product-gallery';
-import { abs, clip, jsonLd } from '../../../lib/seo';
+import { OG, abs, clip, jsonLd } from '../../../lib/seo';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,8 +22,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     const title = `${name}: precio en Chile`, canonical = `/p/${data.canonical_id}`, image = safeUrl(p.image);
     return {
       title, description: clip(description), alternates: { canonical },
-      openGraph: { title, description: clip(description, 200), url: canonical, type: 'website', ...(image && { images: [image] }) },
-      twitter: { card: image ? 'summary_large_image' : 'summary' },
+      openGraph: { ...OG, title, description: clip(description, 200), url: canonical, ...(image && { images: [image] }) },
+      twitter: { card: 'summary_large_image' },  // sin foto, la imagen por defecto (OG)
     };
   } catch { return { title: 'Producto' }; }
 }
@@ -114,8 +115,8 @@ export default async function ProductPage({ params, searchParams }: {
   if (data.canonical_id !== id) permanentRedirect(`/p/${data.canonical_id}`);
   const p = data.product;
   const base = p.section === 'dermocosmetica' ? `/dermocosmetica${p.is_pack ? '/packs' : ''}` : p.is_pack ? '/packs' : '/explorar';
-  const brandPath = `${base}?marca=${encodeURIComponent(p.brand_slug)}`;
-  const categoryPath = `${p.section === 'dermocosmetica' ? '/dermocosmetica' : '/explorar'}?cat=${encodeURIComponent(p.category)}`;
+  const brandPath = listingPath(base, { marca: p.brand_slug });
+  const categoryPath = listingPath(p.section === 'dermocosmetica' ? '/dermocosmetica' : '/explorar', { cat: p.category });
   const bestOffers = p.best_store_ids.map(store => p.domestic_offers.find(offer => offer.store === store)).filter((offer): offer is Offer => !!offer);
   const primaryOffers = p.primary_offer_store_ids.map(store => [...p.domestic_offers, ...p.international_offers].find(offer => offer.store === store)).filter((offer): offer is Offer => !!offer);
   return <article className="container" data-product-id={p.id} data-product-detail="">

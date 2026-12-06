@@ -660,6 +660,9 @@ def test_deals_are_measured_against_our_own_history_not_the_stores_strikethrough
     assert Catalog(db2).products[0].drop == 0
 
 
+PAST_BLACK_FRIDAY = {"slug": "black-friday", "name": "Black Friday", "start": "2000-11-24", "end": "2000-11-27", "theme": "black-friday"}
+
+
 def test_deals_banner_card_pill_and_explorer_filter_render():
     import html
     import re
@@ -674,7 +677,9 @@ def test_deals_banner_card_pill_and_explorer_filter_render():
     save(db, "big.cl", [at(i, 7000) for i in range(25)] + [at(100, 10000)])  # 25 productos bajaron 30%; el 100 no
     cat = Catalog(db)
     assert [d["store"] for d in cat.deals] == ["big.cl"]
-    with mock.patch.object(server, "get_catalog", lambda: cat):
+    import catalog
+    with mock.patch.object(server, "get_catalog", lambda: cat), mock.patch.object(catalog, "EVENTS", []), \
+            mock.patch.object(catalog, "black_friday", lambda y: PAST_BLACK_FRIDAY):  # que no dependa de si hoy hay un evento
         home = server.home(cat)[1]
         link = re.search(r'<a class="link deals-all" href="([^"]*)">Ver las 25 ofertas</a>', home)
         href = html.unescape(link.group(1))
@@ -983,9 +988,12 @@ def test_event_counts_only_drops_that_started_during_it():
     from datetime import date, datetime, timedelta, timezone
     import catalog
     import server
+    from unittest import mock
     day = date.today().isoformat()
     old = list(catalog.EVENTS)
     catalog.EVENTS[:] = [{"slug": "cyber", "name": "Cyber", "start": day, "end": day, "theme": "cyber"}]  # el evento es hoy
+    bf = mock.patch.object(catalog, "black_friday", lambda y: PAST_BLACK_FRIDAY)  # que el Black Friday real no se cruce
+    bf.start()
     try:
         ev = catalog.live_event()
         db = connect(":memory:")
@@ -1017,6 +1025,7 @@ def test_event_counts_only_drops_that_started_during_it():
         assert 'class="nav-event"' not in home and "event-callout" not in home
         assert server.route("/cyber", {}, base="https://yumori.cl")[0] == 200
     finally:
+        bf.stop()
         catalog.EVENTS[:] = old
 
 
@@ -1025,6 +1034,8 @@ def test_black_friday_is_computed_every_year_and_pages_pick_the_right_edition():
     import catalog
     assert (catalog.black_friday(2026)["start"], catalog.black_friday(2026)["end"]) == ("2026-11-27", "2026-11-30")  # Acción de Gracias: 26 nov
     assert catalog.black_friday(2025)["start"] == "2025-11-28" and catalog.black_friday(2027)["start"] == "2027-11-26"
+    assert catalog.black_friday(2026)["early"] == "2026-11-23" and "early" not in catalog.black_friday(2027)  # previa solo donde se anotó
+    assert catalog.live_event(date(2026, 11, 24))["slug"] == "black-friday"
     assert catalog.live_event(date(2026, 11, 28))["name"] == "Black Friday" and catalog.live_event(date(2026, 11, 1)) is None
     assert catalog.event_for("black-friday", date(2026, 10, 4))["start"] == "2026-11-27"  # antes del evento: el próximo, no el del año pasado
     assert catalog.event_for("black-friday", date(2026, 12, 5))["start"] == "2026-11-27"  # recién terminado: sus rebajas pueden seguir

@@ -89,7 +89,8 @@ def jumpseller(domain):
         except Blocked as e:  # nos pidieron parar: se corta y se guarda lo ya leído
             log(f"{domain}: {e}. Se detiene hasta la próxima corrida")
             return ScrapeCompletion(True)
-        except Exception:  # una página que falla (404...) no debe perder las demás
+        except Exception as e:  # una página que falla (404...) no debe perder las demás
+            log(f"{domain}: ficha no leída ({e!r}): {u!r}")  # repr: la URL viene del sitemap y un salto de línea falsearía el registro
             partial = True
             continue
         if prods and (item := item_from_jsonld(prods[0], u)):

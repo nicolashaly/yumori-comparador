@@ -21,6 +21,7 @@ export type SiteResponse = Metadata & {
   categories: { slug: string; name: string; count: number }[];
   home: { live_event_summary: { product_count: number; store_count: number } | null; product_count: number; store_count: number; section_counts: Record<string, number>; top_brands: Brand[]; spread: Product[]; drops: Product[]; deals: Product[]; deals_total: number; deal_days: number; deal_show_percent: number };
   brands: { asiatica: Brand[]; dermocosmetica: Brand[] };
+  kinds: { asiatica: { name: string; count: number }[]; dermocosmetica: { name: string; count: number }[] };
   stores: { asiatica: Store[]; dermocosmetica: Store[]; chile: ChileStore[]; international: Store[] };
   events: Event[]; live_event: Event | null; shipping_reviewed: string;
   legal: Record<string, LegalDocument>; operator_missing_fields: string[];
@@ -28,7 +29,7 @@ export type SiteResponse = Metadata & {
 export type FavoritesResponse = Metadata & { items: Product[]; resolutions: Record<string, string | null>; missing_ids: string[] };
 export type SuggestionsResponse = Metadata & { query: string; items: Product[]; sections: { section: string; total: number; path: string }[] };
 export type HistoryResponse = Metadata & { requested_id: string; canonical_id: string; page: number; limit: number; stores: { store: string; total: number; observations: { captured_at: string; price: Money; available: boolean }[] }[] };
-export type Listing = Metadata & { category_counts: Record<string, number>; related_counts: { packs: number; other_section: number }; section_product_count: number; items: Product[]; total: number; page: number; pages: number; page_size: number; facets: Record<string, Record<string, number>> };
+export type Listing = Metadata & { category_counts: Record<string, number>; related_counts: { packs: number; other_section: number }; overview: { stores: number; min_price: Money | null }; section_product_count: number; items: Product[]; total: number; page: number; pages: number; page_size: number; facets: Record<string, Record<string, number>> };
 export type ProductResponse = Metadata & { product: Detail; requested_id: string; canonical_id: string };
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }

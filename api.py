@@ -257,8 +257,10 @@ def site(cat):
         return [dict(slug=slug, name=value[0], count=value[1])
                 for slug, value in sorted(source.items(), key=lambda x: words(x[1][0]))]
 
+    facets = {section: cat.counts(stock=True, section=section) for section in ("asiatica", "dermocosmetica")}  # una pasada por sección
+
     def stores(domains, section):
-        counts = cat.counts(stock=True, section=section)["tienda"]
+        counts = facets[section]["tienda"]
         return [dict(domain=d, name=store_name(d), count=counts.get(d, 0), stale_since=cat.stale.get(d),
                      shipping=shipping(d), url=safe_url("https://" + d + "/"))
                 for d in sorted(domains, key=lambda d: words(store_name(d)))]
@@ -288,6 +290,9 @@ def site(cat):
                 deals=[summary(p) for p in cat.deal_picks(seed=datetime.now().strftime("%Y-%m-%d %H"))],
                 deals_total=cat.search(stock=True, deals=True)[1], deal_days=DEAL_DAYS, deal_show_percent=DEAL_SHOW),
             "brands": {"asiatica": brands(cat.brands), "dermocosmetica": brands(cat.derm_brands)},
+            # tipos de producto con stock, con el mismo número que muestra ?tipo= (listados indexables y sitemap)
+            "kinds": {section: [dict(name=k, count=n) for k, n in sorted(c["tipo"].items(), key=lambda x: words(x[0])) if n]
+                      for section, c in facets.items()},
             "stores": {"asiatica": asia, "dermocosmetica": derm, "chile": chile, "international": intl}, "events": [event_for(slug) for slug in dict.fromkeys(ev["slug"] for ev in all_events())], "live_event": live_event(),
             "shipping_reviewed": REVIEWED, "legal": documents, "operator_missing_fields": legal.missing()}
 
@@ -352,7 +357,7 @@ def route(cat, path, qs, db_path):
         if path == PREFIX + "/products":
             q, f, sort, page = filters(qs)
             items, total = cat.search(q, sort=sort, page=page, **f)
-            facets = cat.counts(q, **f)
+            facets, overview = cat.counts(q, **f), cat.overview(q, **f)
             other = "asiatica" if f["section"] == "dermocosmetica" else "dermocosmetica"
             other_total = cat.search(q, stock=f["stock"], section=other)[1] if q and not f["packs"] and not f["event"] and f["section"] else 0
             packs_total = (cat.search(q, f["brand"], stock=f["stock"], packs=True, section=f["section"], event=f["event"])[1]
@@ -362,6 +367,8 @@ def route(cat, path, qs, db_path):
                                   "facets": {k: dict(sorted(v.items())) for k, v in facets.items()},
                                   "category_counts": dict(cat.counts(q, brand=f["brand"], stock=f["stock"], section=f["section"], event=f["event"])["cat"]),
                                   "related_counts": {"packs": packs_total, "other_section": other_total},
+                                  "overview": {"stores": overview["stores"],
+                                               "min_price": money(overview["min_price"], "CLP") if overview["min_price"] is not None else None},
                                   "section_product_count": cat.section_counts.get(f["section"], len(cat.products))})
         if path.startswith(PREFIX + "/products/"):
             pid, _, tail = path[len(PREFIX + "/products/"):].partition("/")

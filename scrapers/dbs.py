@@ -4,8 +4,9 @@ Su robots.txt veta `/*?` (cualquier parámetro: nada de `?p=`, `product_list_lim
 `/customer/`, `/review/` y `/sendfriend/`. Solo se piden las páginas de marca con URL limpia (`/marcas/<marca>`), que entregan toda la marca
 en una solicitud (el encabezado dice "32 artículos" y trae 32 tarjetas; en SKIN1004 anuncia 22 y trae 21, una tarjeta oculta). Si una marca trae
 menos tarjetas de las que anuncia se avisa en el registro, sin paginar (sería pedir un parámetro vetado). Ninguna marca se pasa de una página.
-Una marca sin productos (Elizavecca y Unleashia desde noviembre de 2026) no trae contador, sino el aviso `EMPTY`: es una lectura completa.
-Sin tarjetas ni ese aviso, la marca queda "sin leer" (lectura parcial), por si cambió el HTML.
+Una marca sin productos no trae contador, sino el aviso `EMPTY`; una que DBS ya no tiene redirige a la portada (`HOME`; Elizavecca y
+Unleashia desde el 26-nov-2026). Las dos son lecturas completas. Sin tarjetas ni una de esas señales, la marca queda "sin leer" (lectura
+parcial), por si cambió el HTML.
 
 Cada tarjeta (`li.product-item`) trae: id de producto, marca (en mayúsculas, no va dentro del título), nombre, descripción corta, precio
 (`data-price-amount`, CLP), "Regular Price" tachado (`old-price`), imagen (lazy: `data-src`) y el formulario de agregar al carro. No trae
@@ -28,6 +29,7 @@ BRANDS = ["anua", "aestura", "beauty-of-joseon", "cosrx", "dr-althea", "elizavec
 
 TILE = "<li class=\"item product product-item\">"
 EMPTY = "message info empty"  # "No podemos encontrar productos que coincida con la selección": la marca existe pero hoy no tiene productos (sin contador de artículos)
+HOME = 'class="cms-home '  # la marca ya no existe: DBS redirige a la portada (Elizavecca y Unleashia desde el 26-nov-2026)
 TOTAL = re.compile(r'toolbar-number">(\d+)</span>\s*art')
 NAME = re.compile(r'product-item-name"><a href="([^"]+)"[^>]*>([^<]+)</a>')
 BRAND = re.compile(r'product-attribute-label"><a [^>]*>([^<]*)</a>')
@@ -76,7 +78,7 @@ def dbs(domain):
             log(f"{domain} /marcas/{slug}: ERROR {e}")
             missing.append(slug)
             continue
-        if not items and EMPTY not in page:  # ni tarjetas ni aviso de marca vacía: DBS cambió el HTML, no se da la marca por vaciada
+        if not items and EMPTY not in page and HOME not in page:  # ni tarjetas, ni aviso de marca vacía, ni portada: DBS cambió el HTML
             log(f"{domain} /marcas/{slug}: sin tarjetas ni aviso de marca vacía (¿cambió el HTML de DBS?)")
             missing.append(slug)
             continue
@@ -85,7 +87,8 @@ def dbs(domain):
         new = [i for i in items if i["ext_id"] not in seen]
         seen.update(i["ext_id"] for i in new)
         log(f"{domain} /marcas/{slug}: " + (f"{len(items)} productos" + (f" de {claimed} anunciados" if claimed not in (None, len(items)) else "")
-                                              if items else "0 productos (DBS muestra la marca vacía)"))
+                                              if items else "0 productos (DBS muestra la marca vacía)" if EMPTY in page
+                                              else "0 productos (la marca redirige a la portada: DBS ya no la tiene)"))
         yield from new
     if short:
         log(f"{domain}: marcas que anuncian más productos de los que traen (no se pagina: su robots.txt veta los parámetros): {', '.join(short)}")

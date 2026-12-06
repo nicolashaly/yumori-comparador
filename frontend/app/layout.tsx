@@ -5,7 +5,7 @@ import SiteHeader from './site-header';
 import { site } from '../lib/api';
 import { LEGAL_VISIBLE } from './legal-page';
 export const dynamic = 'force-dynamic';
-import { INDEXABLE, SITE_DESC, SITE_URL } from '../lib/seo';
+import { INDEXABLE, OG, SITE_DESC, SITE_URL } from '../lib/seo';
 import Analytics from './analytics';
 const verification = process.env.GOOGLE_SITE_VERIFICATION;
 const gaId = process.env.GA_MEASUREMENT_ID;  // vacío = sin analítica (piloto y desarrollo)
@@ -14,8 +14,8 @@ export const metadata: Metadata = {
   title: { default: INDEXABLE ? 'Yumori · Compara precios de skincare y belleza en Chile' : 'Yumori · Piloto', template: '%s · Yumori' },
   description: SITE_DESC,
   robots: INDEXABLE ? { index: true, follow: true } : { index: false, follow: false },
-  openGraph: { siteName: 'Yumori', locale: 'es_CL', type: 'website' },
-  twitter: { card: 'summary' },
+  openGraph: OG,
+  twitter: { card: 'summary_large_image' },
   ...(verification && { verification: { google: verification } }),
 };
 export default async function Layout({ children }: { children: React.ReactNode }) {

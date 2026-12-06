@@ -36,3 +36,4 @@
 - [ADR-008](decisions/ADR-008-reestructuracion.md): reestructuración de carpetas y documentación (2026-10-03).
 - [ADR-009](decisions/ADR-009-frontend-nextjs.md): Next.js en `frontend/` como capa de presentación; Python sigue dueño de las reglas y sin dependencias.
 - [ADR-010](decisions/ADR-010-web-bot-auth.md): firmar las peticiones a Shopify con Web Bot Auth (Ed25519 en Python puro). Aceptada (2026-11-24), solo para Shopify.
+- [ADR-011](decisions/ADR-011-urls-limpias-de-listados.md): URL limpias para marcas, tipos y categorías (`/marcas/cosrx`, `/tipos/serum`) con 308 desde `?marca=`; los productos siguen en `/p/<id>`. Aceptada (2026-12-06).

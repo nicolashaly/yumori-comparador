@@ -92,6 +92,18 @@ class ApiTests(unittest.TestCase):
         self.assertIn(f'{server.fmt(total)} {noun}</p>', html)
         return data
 
+    def test_overview_counts_only_confirmed_chilean_prices(self):
+        # el texto de marca y tipo ("en 2 tiendas, desde $19.000"): un precio sin stock no es "desde", aunque sea el más bajo
+        save(self.db, "a.cl", [item(1, "Advanced Snail Essence 100ml"), {**item(3, "Agotado Cream 50ml", 1000), "available": 0}])
+        save(self.db, "b.cl", [item(10, "Advanced Snail Essence 100ml", 19000)])
+        self.build()
+        for query in ("", "sinstock=1", "marca=cosrx"):
+            with self.subTest(query=query):
+                self.assertEqual(self.request(query=query)["overview"],
+                                 {"stores": 2, "min_price": {"amount": 19000, "currency": "CLP", "decimals": 0}})
+        self.assertEqual(self.request(query="q=agotado&sinstock=1")["overview"], {"stores": 0, "min_price": None})
+        self.assertEqual(self.request(query="tienda=a.cl")["overview"]["stores"], 2)  # mismos productos que la lista: el filtro de tienda elige productos, no ofertas
+
     def test_default_stock_sections_and_pack_lists_match_html(self):
         self.seed_list()
         cases = [
@@ -128,6 +140,11 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(s["counts"], {section: row["count"] for section in ("asiatica", "dermocosmetica")
                                            for row in data["stores"][section] if row["domain"] == s["domain"]})
         self.assertEqual({b["slug"]: [b["name"], b["count"]] for b in data["brands"]["asiatica"]}, self.cat.brands)
+        # tipos: el mismo número que la lista de /explorar?tipo= (son páginas indexables y van al sitemap)
+        self.assertTrue(data["kinds"]["asiatica"])
+        for section in ("asiatica", "dermocosmetica"):
+            for kind in data["kinds"][section]:
+                self.assertEqual(kind["count"], self.cat.search(kinds=[kind["name"]], stock=True, section=section)[1])
         blocks = data["legal"]["cookies"]["blocks"]
         self.assertTrue(any("yumori:fav" in block["text"] for block in blocks))
         with patch.dict(api.legal.OPERATOR, {"Nombre o razón social": "<script>alert(1)</script>"}):

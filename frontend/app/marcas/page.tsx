@@ -1,4 +1,5 @@
 import { ApiError, Brand, site } from '../../lib/api';
+import { listingPath } from '../../lib/listing-path.mjs';
 import { CatalogMetadata, Failure } from '../components';
 export const metadata = { title: 'Marcas', description: 'Las marcas de belleza coreana, japonesa y china que comparamos en tiendas de Chile, de la A a la Z.', alternates: { canonical: '/marcas' } };
 
@@ -11,7 +12,7 @@ function Letters({ brands, base, level }: { brands: Brand[]; base: string; level
   }
   return [...letters].sort(([a],[b]) => a.localeCompare(b, 'es')).map(([letter,brands]) => <section className="letter" key={letter}>
     {level === 2 ? <h2>{letter}</h2> : <h3>{letter}</h3>}
-    <div className="chips" style={{justifyContent: 'flex-start'}}>{brands.map(brand => <a className="chip" data-brand-slug={brand.slug} key={brand.slug} href={`${base}?marca=${encodeURIComponent(brand.slug)}`}>{brand.name} <span className="n">{brand.count}</span></a>)}</div>
+    <div className="chips" style={{justifyContent: 'flex-start'}}>{brands.map(brand => <a className="chip" data-brand-slug={brand.slug} key={brand.slug} href={listingPath(base, { marca: brand.slug })}>{brand.name} <span className="n">{brand.count}</span></a>)}</div>
   </section>);
 }
 

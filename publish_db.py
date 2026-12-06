@@ -5,19 +5,27 @@ Uso: python publish_db.py     (también lo llama scrape.py al terminar una corri
 Solo corre si existe data/publish.json (git no lo guarda; activa la subida en ESE PC y en ningún otro):
     {"host": "<IP elástica>", "user": "ubuntu", "key": "C:\\\\ruta\\\\llave.pem", "remote_dir": "yumori/data"}
 `remote_dir` es relativo al home del usuario y es opcional. El sitio no necesita reinicio: Catalog recarga solo al cambiar el archivo.
+Después avisa a IndexNow (Bing, Yandex, Seznam…) las fichas que cambiaron hoy.
 """
 import json
 import sqlite3
 import subprocess
 import sys
+import urllib.request
+from contextlib import closing
+from datetime import datetime
+from pathlib import Path
 
 from db import DB
-from scrapers.http import log
+from scrapers.http import UA, log
 
 CONFIG = DB.parent / "publish.json"
 COPY = DB.parent / "yumori-subir.db"
 SSH = ["-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "ConnectTimeout=20", "-o", "ServerAliveInterval=30", "-o", "StrictHostKeyChecking=accept-new"]
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # con pythonw no debe abrirse una consola por cada comando
+SITE = "https://yumori.cl"
+INDEXNOW = "https://api.indexnow.org/indexnow"
+KEY_FILE = Path(__file__).resolve().parent / "frontend" / "public" / "indexnow.txt"  # Next la sirve en SITE/indexnow.txt: es pública por diseño
 
 
 def run(cmd):
@@ -51,6 +59,7 @@ def publish():
         # Se guarda la versión anterior (una sola) por si una corrida mala llega a publicarse; mv en la misma carpeta es atómico.
         run(["ssh", *opts, target, f"cp -p {remote}/yumori.db {remote}/yumori.db.anterior; mv {remote}/yumori.db.nueva {remote}/yumori.db"])
         log("publicar: base subida")
+        notify_indexnow()
         return True
     except Exception as e:
         text = (getattr(e, "stderr", "") or str(e)).strip()
@@ -61,6 +70,33 @@ def publish():
         return False
     finally:
         COPY.unlink(missing_ok=True)
+
+
+def changed_urls(day=None):
+    """Fichas del sitemap cuyo lastmod es hoy (cambió su precio, stock o precio tachado): lo único que vale la pena avisar.
+    shortcut: una corrida que cruza la medianoche no avisa lo que cambió antes de las 00:00; la programada parte a las 07:00."""
+    import api  # tardío: cargar el catálogo solo cuando de verdad se publicó
+    from catalog import Catalog
+    day = day or datetime.now().strftime("%Y-%m-%d")
+    with closing(sqlite3.connect(DB)) as db:
+        cat = Catalog(db, sync=False)
+    return [f"{SITE}/p/{p['id']}" for p in api.sitemap_products(cat, DB) if p["lastmod"] == day]
+
+
+def notify_indexnow():
+    """Avisa a IndexNow las fichas que cambiaron hoy (hasta 10.000, el máximo por envío). Nunca lanza: la base ya está publicada."""
+    try:
+        urls = changed_urls()
+        if not urls:
+            return
+        body = {"host": SITE.removeprefix("https://"), "key": KEY_FILE.read_text(encoding="ascii").strip(),
+                "keyLocation": f"{SITE}/indexnow.txt", "urlList": urls[:10_000]}
+        req = urllib.request.Request(INDEXNOW, data=json.dumps(body).encode(), method="POST",
+                                     headers={"Content-Type": "application/json; charset=utf-8", "User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            log(f"indexnow: {len(body['urlList'])} fichas avisadas (HTTP {r.status})")
+    except Exception as e:
+        log(f"indexnow: ERROR {e!r}"[:300])
 
 
 if __name__ == "__main__":
