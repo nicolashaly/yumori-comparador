@@ -45,9 +45,11 @@ export default async function Home() {
   const home = data.home;
 
   const website = { '@context': 'https://schema.org', '@type': 'WebSite', name: 'Yumori', url: abs('/'), inLanguage: 'es-CL', description: SITE_DESC };
+  const organization = { '@context': 'https://schema.org', '@type': 'Organization', name: 'Yumori', url: abs('/'), logo: abs('/icon.png') };  // icon.png: 192 px, sobre el mínimo de 112 de Google
   return (
     <div className="container">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(website) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(organization) }} />
       <section className="hero">
         <HomeDecor />
         <p className="hero-tags">

@@ -89,3 +89,14 @@
 .store-card .store-line b { display: inline; font-weight: 700; }
 .store-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: auto; padding-top: var(--s-2); } /* abajo de la tarjeta, alineados entre tarjetas de distinto alto */
 .store-actions .btn-ghost { border: 1px solid var(--line); }
+/* Enlaces del pie (solo Next) */
+.footer-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--s-5); margin-bottom: var(--s-6); }
+.footer-links h2 { font-size: var(--fs-sm); color: var(--ink); margin: 0 0 var(--s-2); }
+.footer-links ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
+.footer-links a { color: var(--ink-2); }
+.footer-links a:hover { color: var(--accent); }
+/* Informes (app/informes): las cifras principales, grandes y citables */
+.report-stats { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--s-4); }
+.report-stats li { margin: 0; padding: var(--s-4); border: 1px solid var(--line); border-radius: 12px; background: var(--surface, #fff); }
+.report-stats b { display: block; font-size: var(--fs-2xl); line-height: 1.1; color: var(--ink); }
+.report .table-wrap th[scope="row"] { color: var(--ink); font-weight: 600; }

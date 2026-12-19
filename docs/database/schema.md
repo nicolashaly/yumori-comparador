@@ -19,7 +19,7 @@ SQLite en `data/yumori.db`, fuera de git: cada PC tiene su propia base y su prop
   - `run:done`: el inicio de la última corrida completa (`scrape.py` sin argumentos).
   - `yesstyle:<marca>` y `stylevana:<marca>`: la última lectura completa de esa marca. Lo usan las tiendas leídas por marca (`db.BY_BRAND`) para su rotación y para `catalog.missing()`.
   - `stylevana404:<marca>`: marca sin página en Stylevana. No se vuelve a pedir en 30 días.
-- **`fx`**: `date` y `usd_clp`, el dólar observado por día (`mindicador.cl`).
+- **`fx`**: `date` y `usd_clp`, el dólar observado por día (`mindicador.cl`, o la CMF si falla).
 - **`brand_text`** (desde el 2026-10-04): descripciones de los sitios oficiales de las marcas, solo texto y nunca precio (`source`, `ext_id`, `vendor`, `title`, `description`, `url`, `seen`). La llena `scrapers/brand_text.py` una vez por semana (`meta['brandtext:done']`); la usa `catalog.official_text` para describe.py.
 - **`scrape_run`** (desde el 2026-10-03): una fila por tienda en cada corrida, con `run` (inicio de la corrida), `store`, `started`, `seconds` y `status` (`ok`, `parcial`, `vacía` o `error`), además de `items`, `changed`, `anomalies` y `error`. `python scrape.py --estado` muestra la última de cada tienda.
 

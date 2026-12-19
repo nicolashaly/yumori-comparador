@@ -4,7 +4,7 @@ Ver también [ADR-003](../decisions/ADR-003-nunca-evadir-bloqueos.md) y la [oper
 
 ## Piezas
 - **`scrape.py`**: `STORES` (dominio → adaptador) y la corrida. YesStyle va al final a propósito: es la más lenta y puede cortarse, y no debe retrasar al resto.
-  - `python scrape.py`: todas las tiendas. Al terminar escribe `meta['run:done']`.
+  - `python scrape.py`: todas las tiendas. Al terminar escribe `meta['run:done']`, salvo que ninguna tienda haya traído productos (`db.read_any`): una corrida sin red no cuenta como completa ni se publica.
   - `python scrape.py --diario`: igual, pero se omite si ya hubo una corrida completa ese día.
   - `python scrape.py <dominio>`: una sola tienda. No escribe `run:done`.
   - `python scrape.py --estado`: cómo fue la última lectura de cada tienda (estado, duración, productos, cambios, anomalías y error).
@@ -17,13 +17,14 @@ Ver también [ADR-003](../decisions/ADR-003-nunca-evadir-bloqueos.md) y la [oper
   - `log()` escribe en `data/yumori.log`.
 - **Adaptadores:** cada uno es un generador que entrega dicts con los mismos campos. Su `return ScrapeCompletion(partial, metadata)` declara cobertura incompleta y marcadores a guardar; `scrape.collect()` conserva ese return, que `list()` descartaba. Los marcadores se confirman con las ofertas en `db.save()`, nunca desde el adaptador. Los generadores antiguos que retornan `None` mantienen el contrato.
   - `scrapers/shopify.py`: `products.json`, con `currency` y `vendor` opcionales. Las tiendas oficiales en USD quitan las promos del título y omiten los regalos ocultos.
-  - `scrapers/woocommerce.py`: la API `wp-json`. Guarda el resumen corto y el largo de la descripción.
+  - `scrapers/woocommerce.py`: la API `wp-json`. Guarda el resumen corto y el largo de la descripción. Hoy solo la usa Ecofarmacias.
+  - `scrapers/vierose.py`: el listado HTML `/tienda/?pag=N` del sitio propio de Vierose (desde el 12-dic-2026). Parseo puro de las tarjetas `article.pcard` (`parse_listing(page)` -> ofertas, última página), probado con `tests/fixtures/vierose_tienda.html` y `tests/test_vierose.py`. La marca sale del menú de marcas de la tienda y la galería guardada se conserva (`images=None`).
   - `scrapers/jsonld.py`: datos schema.org en el HTML (`jsonld_nodes`, `jsonld_products`, `jsonld_gtin`; los usa también `ratings.py`). Tiendanube lee el listado `/productos/?page=N`. Jumpseller lee la ficha de cada producto vía su sitemap (`JUMPSELLER_DELAY` de 5 s).
   - `scrapers/yesstyle.py`: listados por marca, con parseo puro probado con `tests/fixtures/`.
   - `scrapers/stylevana.py`: listados por marca de la tienda `en_US` (USD), con parseo puro probado con `tests/fixtures/stylevana_cards.html`. Detalle y rutas en tiendas. Va justo antes de YesStyle.
   - `scrapers/sfcc.py`: Farmacias Ahumada (Salesforce Commerce Cloud). Parseo puro de los tiles `div.product-tile` con `html.parser` (`parse_listing(page)` -> ofertas, descartados por regla, ¿incompleta?), probado con `tests/fixtures/ahumada_tiles.html` y `tests/test_sfcc.py`. Lee una lista explícita de páginas `?sz=N` (nunca `start`, que veta su robots.txt) con 10 s de pausa. Detalle, reglas y filtro en tiendas.
     - **Campos de tarjeta:** además de los comunes entrega `card_price` (int o None) y `card_name` ("CMR Falabella"): el precio solo con tarjeta de la tienda. `price` es siempre el precio para todos. `db.save()` los guarda en `listing.card_price` y `listing.card_name` **sin COALESCE** (una oferta con tarjeta que termina queda en NULL) y no los lleva al historial `price`: son un dato actual y nunca cuentan como mejor precio.
-  - `scrapers/fx.py`: el dólar observado, guardado cada corrida en `fx`.
+  - `scrapers/fx.py`: el dólar observado, guardado cada corrida en `fx` (mindicador.cl, con la CMF de respaldo: ver tiendas).
 - **Código de barras (`gtin`)**, medido el 2026-10-03 con 1 request por plataforma. Se normaliza con `scrapers.common.gtin()` (forma canónica de 14 dígitos, ver [el esquema](../database/schema.md)):
   - **Shopify:** `products.json` **no trae `barcode`** en las variantes (solo `/products/<handle>.js`, 1 request por producto). Las cuatro tiendas con Judge.me lo obtienen sin requests nuevos desde la página que `ratings.py` ya descarga (ver abajo). Algunas tiendas ponen el código como SKU: ¡Qué Coreana! (513 de 519). El adaptador usa el SKU si tiene 12+ dígitos y pasa el verificador. Con 8 dígitos no: los SKUs internos de Nooki (ej. `52102189`) pasan el verificador EAN-8 por azar (9 de 157). Las demás tiendas Shopify: 0 SKUs con forma de código.
   - **WooCommerce:** la Store API no trae ningún campo con GTIN (`sku` vacío o interno, `extensions` vacío). Sin código.

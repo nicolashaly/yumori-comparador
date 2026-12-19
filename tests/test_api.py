@@ -104,6 +104,25 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.request(query="q=agotado&sinstock=1")["overview"], {"stores": 0, "min_price": None})
         self.assertEqual(self.request(query="tienda=a.cl")["overview"]["stores"], 2)  # mismos productos que la lista: el filtro de tienda elige productos, no ofertas
 
+    def test_detail_gtin13_only_when_a_single_product_owns_the_code(self):
+        save(self.db, "a.cl", [{**item(1, "Advanced Snail Essence 100ml"), "gtin": "08809416470009"},
+                               {**item(2, "Low pH Good Morning Gel Cleanser 150ml"), "gtin": "08809416470016"},
+                               {**item(3, "Aloe Sun Cream 50ml"), "gtin": "08809416470016"},  # la tienda repite el código: no identifica nada
+                               {**item(4, "Snail Essence 100ml 12-Pack"), "gtin": "18809416470006"}])  # GTIN-14 de caja: no es la unidad
+        self.build()
+        by_name = {p.name: p.id for p in self.cat.products}
+        gtin = lambda part: next(self.detail(pid)["gtin13"] for name, pid in by_name.items() if part in name)
+        self.assertEqual(gtin("Advanced"), "8809416470009")
+        self.assertIsNone(gtin("Cleanser"))
+        self.assertIsNone(gtin("Aloe"))
+        self.assertIsNone(gtin("Pack"))
+
+    def test_deals_list_defaults_to_biggest_drop(self):
+        # /ofertas y "Ver las N ofertas": con oferta=1 y sin orden elegido, por mayor descuento (como en los eventos)
+        self.assertEqual(api.filters(parse_qs("oferta=1"))[2], "descuento")
+        self.assertEqual(api.filters(parse_qs("oferta=1&orden=precio_asc"))[2], "precio_asc")
+        self.assertEqual(api.filters(parse_qs(""))[2], "")
+
     def test_default_stock_sections_and_pack_lists_match_html(self):
         self.seed_list()
         cases = [
@@ -121,6 +140,20 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(all_sections["total"], 3)
         self.assertEqual({p["section"] for p in all_sections["items"]}, {"asiatica", "dermocosmetica"})
 
+    def test_site_is_remembered_per_catalog_and_hour(self):
+        self.seed_list()
+        cat = self.build()
+        with patch.object(api, "datetime") as clock:
+            clock.now.return_value = datetime(2026, 12, 19, 15, 5)
+            first = api.site(cat)
+            clock.now.return_value = datetime(2026, 12, 19, 15, 59)
+            self.assertIs(api.site(cat), first)  # misma hora, mismo catálogo: no se vuelve a armar
+            clock.now.return_value = datetime(2026, 12, 19, 16, 0)
+            later = api.site(cat)
+            self.assertIsNot(later, first)  # otra hora: las ofertas del inicio rotan
+            self.assertEqual(later, api.build_site(cat, "2026-12-19 16"))  # lo recordado es lo mismo que se arma
+            self.assertIsNot(api.site(self.build()), later)  # catálogo nuevo (se publicó la base): se arma de nuevo
+
     def test_site_uses_catalog_picks_directories_and_plain_legal_blocks(self):
         self.seed_list()
         data = self.request("/api/v1/site")
@@ -133,6 +166,11 @@ class ApiTests(unittest.TestCase):
             self.assertEqual({s["domain"]: s["count"] for s in data["stores"][section]},
                              {s: counts.get(s, 0) for s in (self.cat.stores if section == "asiatica" else self.cat.derm_stores)})
         # /tiendas: una entrada por tienda chilena, con el conteo de cada sección en la que vende, en orden alfabético
+        # in_stock de cada marca: el total que muestra su página por defecto (la misma regla que search); decide su indexación
+        for section in ("asiatica", "dermocosmetica"):
+            for b in data["brands"][section]:
+                self.assertEqual(b["in_stock"], self.cat.search(brand=b["slug"], stock=True, section=section)[1], b)
+        self.assertEqual(next(b["in_stock"] for b in data["brands"]["asiatica"] if b["slug"] == "cosrx"), 2)  # sin el agotado ni el pack
         chile = data["stores"]["chile"]
         self.assertEqual([s["domain"] for s in chile], sorted(set(self.cat.stores) | set(self.cat.derm_stores), key=lambda d: api.words(api.store_name(d))))
         for s in chile:
@@ -148,6 +186,7 @@ class ApiTests(unittest.TestCase):
         blocks = data["legal"]["cookies"]["blocks"]
         self.assertTrue(any("yumori:fav" in block["text"] for block in blocks))
         with patch.dict(api.legal.OPERATOR, {"Nombre o razón social": "<script>alert(1)</script>"}):
+            self.build()  # OPERATOR solo cambia con un deploy (que reinicia la API): catálogo nuevo para no leer el site() recordado
             blocks = self.request("/api/v1/site")["legal"]["terminos"]["blocks"]
         self.assertTrue(any("<script>alert(1)</script>" in block["text"] for block in blocks))
         self.assertTrue(all(set(block) == {"tag", "text", "inline"} for block in blocks))
@@ -180,6 +219,11 @@ class ApiTests(unittest.TestCase):
         self.assertTrue(any("Solo Afuera" in n for n in names.values()))
         self.assertFalse(any("Solo Afuera" in names[i] for i in ids))  # solo extranjero: fuera del sitemap
         self.assertTrue(all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", p["lastmod"]) for p in data["products"]), data["products"])
+        by_id = {p.id: p for p in self.cat.products}
+        for entry in data["products"]:  # segmento = tiendas chilenas con stock
+            stores = len({o.store for o in by_id[entry["id"]].in_stock})
+            self.assertEqual(entry["segment"], "comparables" if stores > 1 else "con-stock" if stores else "sin-stock")
+        self.assertEqual(next(e["segment"] for e in data["products"] if names[e["id"]].startswith("Agotado Cream")), "sin-stock")
         self.request("/api/v1/sitemap", "q=x", status=400)
 
     def test_suggestions_preserve_asian_priority_and_section_totals(self):
@@ -248,6 +292,19 @@ class ApiTests(unittest.TestCase):
                 self.assertEqual(len(data["items"]), size)
                 seen.extend(p["id"] for p in data["items"])
         self.assertEqual(len(set(seen)), PAGE_SIZE + 3)
+
+    def test_detail_history_low_needs_enough_history_and_is_marked_current(self):
+        save(self.db, "a.cl", [item(1, "Snail Essence 100ml", 20000)])
+        self.build()
+        pid = self.cat.products[0].id
+        fresh = self.detail(pid)
+        self.assertIsNone(fresh["history_low"])  # recién leído: no hay historial para afirmar un mínimo
+        self.assertRegex(fresh["tracked_since"], r"^\d{4}-\d{2}-\d{2}$")
+        self.db.execute("UPDATE price SET ts = '2026-09-01T15:00:00+00:00'")  # el mismo precio, visto hace meses
+        self.db.commit()
+        self.cat = Catalog(self.db)
+        low = self.detail(pid)["history_low"]
+        self.assertEqual((low["price"]["amount"], low["store"], low["since_day"][:7], low["current"]), (20000, "a.cl", "2026-09", True))
 
     def test_detail_alias_returns_canonical_id_without_redirect(self):
         save(self.db, "a.cl", [item(1, "Snail Essence 100ml")])

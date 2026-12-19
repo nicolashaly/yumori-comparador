@@ -39,6 +39,29 @@ def test_cache_retries_unsaved_aliases_without_a_file_change():
         conn.return_value.close.assert_called_once()
 
 
+def test_requests_keep_the_old_catalog_while_a_new_one_builds():
+    old = SimpleNamespace(synced=True)
+    fresh = SimpleNamespace(synced=True)
+    state = dict(mtime=5, built=0, catalog=old)
+    path = SimpleNamespace(stat=lambda: SimpleNamespace(st_mtime=10))
+    building, release = threading.Event(), threading.Event()
+    def slow_build(_db):
+        building.set()
+        release.wait(timeout=5)
+        return fresh
+    result = []
+    with patch.object(catalog, "_cache", state), patch.object(catalog, "DB", path), \
+            patch.object(catalog.time, "time", return_value=120), patch.object(catalog, "connect"), \
+            patch.object(catalog, "Catalog", side_effect=slow_build):
+        builder = threading.Thread(target=lambda: result.append(catalog.get_catalog()))
+        builder.start()
+        assert building.wait(timeout=5)
+        assert catalog.get_catalog() is old  # no espera la reconstrucción
+        release.set()
+        builder.join(timeout=5)
+        assert result == [fresh] and catalog.get_catalog() is fresh
+
+
 def test_simultaneous_requests_build_only_one_catalog():
     fresh = SimpleNamespace(synced=True)
     state = dict(mtime=None, built=0, catalog=None)

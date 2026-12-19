@@ -7,9 +7,10 @@ import json
 import urllib.error
 from unittest import mock
 
-from db import connect, done_today, save
+from db import connect, done_today, read_any, save
 from scrapers import http, jsonld, shopify, woocommerce
 from scrapers.common import brand_from_title, gtin, short_title
+from scrapers import fx
 from scrapers.fx import fx_from
 from scrapers.http import Blocked
 
@@ -41,6 +42,38 @@ def test_currency_and_fx():
     save(db, "y.com", [{**item, "ext_id": "3", "currency": "USD", "price": 1732}])
     assert dict(db.execute("SELECT store, currency FROM listing")) == {"x.cl": "CLP", "y.com": "USD"}  # por defecto CLP
     assert fx_from({"serie": [{"fecha": "2026-09-21T03:00:00.000Z", "valor": 958.42}]}) == ("2026-09-21", 958.42)
+
+
+def test_fx_cmf_fallback():
+    import tempfile
+    key = Path(tempfile.mkdtemp()) / "cmf_key.txt"
+    from datetime import date
+    today = date.today().isoformat()
+    cmf = {"Dolares": [{"Valor": "1.035,90", "Fecha": today}]}
+    def fake_get(url, **kw):
+        if "mindicador" in url:
+            raise TimeoutError("caído")
+        assert "apikey=secreta" in url
+        return cmf
+    db = connect(":memory:")
+    with mock.patch.object(fx, "get", fake_get), mock.patch.object(fx, "log", lambda m: None), mock.patch.object(fx, "CMF_KEY", key):
+        try:
+            fx.update_fx(db)  # sin archivo de clave: se propaga el error de mindicador
+            assert False
+        except TimeoutError:
+            pass
+        key.write_text("secreta\n", encoding="ascii")
+        assert fx.update_fx(db) == (today, 1035.9)
+        for valor, fecha in (("103590", today), ("1.035,90", "9999-12-31"), ("1.035,90", "2020-01-01")):  # formato o fecha inesperados: no se guardan
+            cmf["Dolares"][0].update(Valor=valor, Fecha=fecha)
+            try:
+                fx.update_fx(db)
+                assert False
+            except ValueError:
+                pass
+        cmf["Dolares"][0].update(Valor="1.035,90", Fecha=today.replace("-", ""))  # forma básica ISO: se guarda normalizada
+        assert fx.update_fx(db) == (today, 1035.9)
+    assert list(db.execute("SELECT * FROM fx")) == [(today, 1035.9)]
 
 
 def test_shopify_usd_official_store():
@@ -257,6 +290,10 @@ def test_each_store_leaves_a_scrape_run_row():
     rows = db.execute("SELECT store, status, items, changed, anomalies, error FROM scrape_run ORDER BY store").fetchall()
     assert rows == [("mala.cl", "error", None, None, 0, "timed out"), ("ok.cl", "ok", 2, 2, 1, None)], rows
     assert db.execute("SELECT key FROM meta").fetchall() == [("scraped:ok.cl",)]  # la que falló no cuenta como leída
+    assert read_any(db, "2026-10-03T07:00:00+00:00")
+    with mock.patch.dict(scrape.STORES, {"mala.cl": broken}), mock.patch.object(scrape, "log", lambda msg: None):
+        scrape.scrape_store(db, "mala.cl", "2026-10-04T07:00:00+00:00")
+    assert not read_any(db, "2026-10-04T07:00:00+00:00")  # sin red: todas fallan y la corrida no cuenta como completa
 
 
 def test_oversized_response_is_rejected():
@@ -285,6 +322,7 @@ if __name__ == "__main__":
     test_history()
     test_last_seen_marks_only_what_the_store_returned()
     test_currency_and_fx()
+    test_fx_cmf_fallback()
     test_brand_from_title_suffix()
     test_jsonld_products_to_items()
     test_unnie_title_size_brand_and_rating()

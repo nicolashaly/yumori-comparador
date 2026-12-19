@@ -5,13 +5,22 @@ const KEY = 'yumori:consent';  // 'si' | 'no'; sin valor = aún no eligió
 type W = { dataLayer?: unknown[]; [k: string]: unknown };
 const win = () => window as unknown as W;
 
+function gtag(..._: unknown[]) { const w = win(); w.dataLayer = w.dataLayer || []; w.dataLayer.push(arguments); }  // gtag.js solo lee objetos `arguments`, no arreglos
+const consented = () => { try { return localStorage.getItem(KEY) === 'si'; } catch { return false; } };
+
+// Clic en "Ver en tienda" (enlaces con data-store): qué tienda y si era el mejor precio. Solo con consentimiento.
+function trackStoreClick(event: MouseEvent) {
+  if (event.button > 1 || !consented()) return;
+  const link = (event.target as Element | null)?.closest?.('a[data-store]') as HTMLAnchorElement | null;
+  if (!link) return;
+  gtag('event', 'click_tienda', { store: link.dataset.store, best_price: link.dataset.best === '1', link_domain: link.hostname, product_path: location.pathname });
+}
+
 // Google Analytics solo se carga si la persona aceptó; rechazar o no elegir deja el sitio sin rastreo.
 function load(id: string) {
   const w = win();
   w[`ga-disable-${id}`] = false;
   if (document.getElementById('gtag-js')) return;
-  w.dataLayer = w.dataLayer || [];
-  function gtag(..._: unknown[]) { w.dataLayer!.push(arguments); }  // gtag.js solo lee objetos `arguments`, no arreglos
   gtag('js', new Date());
   gtag('config', id);
   const s = document.createElement('script');
@@ -36,6 +45,9 @@ export default function Analytics({ id, legal }: { id: string; legal: boolean })
     let saved: string | null = null;
     try { saved = localStorage.getItem(KEY); } catch {}
     if (saved === 'si') load(id); else if (saved !== 'no') setOpen(true);
+    document.addEventListener('click', trackStoreClick, true);
+    document.addEventListener('auxclick', trackStoreClick, true);  // clic central: abrir en otra pestaña
+    return () => { document.removeEventListener('click', trackStoreClick, true); document.removeEventListener('auxclick', trackStoreClick, true); };
   }, [id]);
   function choose(v: 'si' | 'no') {
     try { localStorage.setItem(KEY, v); } catch {}

@@ -515,6 +515,29 @@ def test_filter_counts_respect_every_other_active_filter():
     assert cat.counts(brand="romand")["piel"] == {}  # el labial de Romand no menciona tipo de piel: ninguna opción, no las de otra marca
 
 
+def test_filter_counts_are_remembered_only_without_search():
+    import catalog
+    from unittest import mock
+    cat = categories_catalog()
+    first = cat.counts(brand="romand", stock=True, stores=["b.cl", "a.cl"])
+    assert cat.counts(brand="romand", stock=True, stores=("a.cl", "b.cl", "a.cl")) is first  # mismo filtro, otro orden: se recuerda
+    cat._counts.clear()
+    assert cat.counts(brand="romand", stock=True, stores=["a.cl", "b.cl"]) == first  # el valor recordado es el mismo que se calcula
+    ev = catalog.black_friday(2026)
+    with_event = cat.counts(stock=True, section="", event=ev)
+    assert cat.counts(stock=True, section="", event=dict(ev)) is with_event  # con evento también: sus fechas van en la clave
+    assert cat.counts(stock=True, section="", event={**ev, "end": "2026-12-31"}) is not with_event  # otras fechas, otra entrada
+    cat._counts.clear()
+    assert cat.counts(stock=True, section="", event=ev) == with_event
+    cat._counts.clear()
+    cat.counts("crema", stock=True)
+    assert not cat._counts  # con búsqueda no se guarda (texto libre: combinaciones sin fin)
+    with mock.patch.object(catalog, "COUNTS_KEEP", 2):
+        for brand in ("a", "b", "c"):
+            cat.counts(brand=brand)
+        assert len(cat._counts) == 1  # al llegar al tope se vacía y vuelve a llenarse
+
+
 def test_clear_link_keeps_the_search_intact():
     # caso real: "Limpiar" volvía con la búsqueda "1+1" convertida en "1 1", y "a&b" cortada en "a"
     import html
@@ -1160,6 +1183,39 @@ def test_retired_store_is_not_shown():
     cat = Catalog(db)
     assert [p.name for p in cat.products] == ["Snail Mucin Essence"] or len(cat.products) == 1
     assert all(o.store == "a.cl" for p in cat.products for o in p.offers) and store not in cat.stale
+
+
+def test_price_lows_skip_errors_out_of_stock_and_keep_the_current_row_apart():
+    from catalog import price_lows
+    db = connect(":memory:")
+    db.execute("INSERT INTO listing(id, store, ext_id, currency) VALUES (1, 'a.cl', '1', 'CLP'), (2, 'u.com', '2', 'USD')")
+    rows = [(1, "2026-10-01T00:00:00+00:00", 20000, 1), (1, "2026-10-02T00:00:00+00:00", 15000, 0),  # más bajo, pero sin stock
+            (1, "2026-10-03T00:00:00+00:00", 1000, 1),  # error de carga (bajó 95%): no cuenta
+            (1, "2026-10-04T00:00:00+00:00", 1000, 1),  # repetirlo no lo vuelve real: se compara con el último que contó
+            (1, "2026-10-05T00:00:00+00:00", 18000, 1), (1, "2026-10-06T00:00:00+00:00", 19000, 1),  # la fila actual
+            (2, "2026-10-01T00:00:00+00:00", 900, 1)]  # dólares: fuera
+    db.executemany("INSERT INTO price(listing_id, ts, price, available) VALUES (?, ?, ?, ?)", rows)
+    assert price_lows(db) == {1: ("2026-10-01T00:00:00+00:00", (18000, "2026-10-05T00:00:00+00:00"), (19000, "2026-10-06T00:00:00+00:00"))}
+
+
+def test_history_low_is_honest_about_ties_unconfirmed_prices_and_short_history():
+    from datetime import datetime, timezone
+    from catalog import history_low, local_day
+    now = datetime(2026, 11, 1, tzinfo=timezone.utc)
+    row = lambda lid, store: (lid, store) + (None,) * 10 + ("CLP",)  # history_low solo mira id, tienda y moneda
+    old, new = "2026-10-01T12:00:00+00:00", "2026-10-20T12:00:00+00:00"
+    lows = {1: (old, (9000, old), (10000, new)), 2: (old, None, (9000, new)), 3: (old, None, (5000, new))}
+    rows = [row(1, "zeta.cl"), row(2, "alfa.cl"), row(3, "beta.cl")]
+    # 3 tiene el precio actual por confirmar: no cuenta. Empate en $9.000: gana alfa (orden alfabético), y es su precio vigente.
+    assert history_low(rows, lows, suspect={3}, now=now) == ((9000, "alfa.cl", local_day(new), True), local_day(old))
+    # alfa sin conexión: su $9.000 sigue siendo historial, pero ya no "vigente"; el empate lo gana igual por nombre.
+    assert history_low(rows, lows, suspect={3}, unconfirmed={2}, now=now)[0] == (9000, "alfa.cl", local_day(new), False)
+    # Con menos de LOW_DAYS de historial no se afirma ningún mínimo, pero se sabe desde cuándo se sigue.
+    assert history_low(rows, lows, suspect={3}, now=datetime(2026, 10, 5, tzinfo=timezone.utc)) == (None, local_day(old))
+    assert history_low([row(9, "x.cl")], lows) == (None, None)
+    # La tienda volvió hoy a su mínimo de antes: se dice "vigente hoy", no la fecha vieja.
+    back = {1: (old, (9000, old), (9000, new))}
+    assert history_low([row(1, "zeta.cl")], back, now=now)[0] == (9000, "zeta.cl", local_day(new), True)
 
 
 if __name__ == "__main__":

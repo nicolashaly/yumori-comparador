@@ -1,6 +1,9 @@
 import { notFound, permanentRedirect } from 'next/navigation';
 import { listingPath } from '../../../lib/listing-path.mjs';
 import { ApiError, Detail, Offer, product, safeUrl } from '../../../lib/api';
+import { storeUrl } from '../../../lib/store-url.mjs';
+import { seenDay } from '../../../lib/seen-day.mjs';
+import { day } from '../../../lib/display';
 import { Card, CatalogMetadata, Failure, Price } from '../../components';
 import { FavoriteButton } from '../../favorites-client';
 import ProductHistory from '../../product-history';
@@ -42,6 +45,7 @@ function structuredData(p: Detail, id: string, categoryPath: string, brandPath: 
   const product = {
     '@context': 'https://schema.org', '@type': 'Product', name: fullName(p), url: abs(`/p/${id}`),
     ...(p.brand_slug !== 'sin-marca' && { brand: { '@type': 'Brand', name: p.brand } }),
+    ...(p.gtin13 && { gtin13: p.gtin13 }),  // solo si sus tiendas publican un único código y ningún otro producto lo usa (catalog.Product.gtin)
     ...(p.images.length && { image: p.images }),
     ...(p.description?.text && { description: p.description.text }),
     offers: { '@type': 'AggregateOffer', priceCurrency: 'CLP', lowPrice: Math.min(...prices), highPrice: Math.max(...prices), offerCount: stock.length, availability: 'https://schema.org/InStock' },
@@ -67,8 +71,7 @@ function Offers({ offers, best, name, international = false }: {
           <div className="offer-sub">
             {confirmedBest && <span className="tag tag-best">Mejor precio confirmado</span>}
             <span className={offer.status !== 'available' ? 'tag tag-off' : 'status-ok'}>{offer.status_label}</span>
-            {offer.stale_since && <span>Desde {offer.stale_since}</span>}
-            {offer.missing_since && <span>Desde {offer.missing_since}</span>}
+            {(offer.stale_since || offer.missing_since) && <span>Último precio visto el {seenDay((offer.stale_since || offer.missing_since)!)}</span>}
             {offer.suspect_reason && <span>{offer.suspect_reason}</span>}
             {international && <span className="tag tag-est">Estimado</span>}
           </div>
@@ -89,7 +92,7 @@ function Offers({ offers, best, name, international = false }: {
           {!!offer.drop_percent && offer.reference_price && <small>−{offer.drop_percent}% · Referencia del historial: <s><Price value={offer.reference_price} /></s></small>}
           {offer.price_since_day && <small>Vigente desde {offer.price_since_day}</small>}
         </div>
-        {url && <a className={`btn ${confirmedBest ? 'btn-primary' : 'btn-soft'} btn-sm`} href={url} target="_blank" rel="noopener noreferrer nofollow sponsored"
+        {url && <a className={`btn ${confirmedBest ? 'btn-primary' : 'btn-soft'} btn-sm`} href={storeUrl(url)} data-store={offer.store} data-best={confirmedBest ? '1' : undefined} target="_blank" rel="noopener noreferrer nofollow sponsored"
           aria-label={`Ver ${name} en ${offer.store_name} (se abre en otra pestaña)`}>Ver en tienda</a>}
       </div>;
     })}
@@ -140,10 +143,11 @@ export default async function ProductPage({ params, searchParams }: {
         </p>
         {!p.display_price_confirmed && p.display_price && <p className="muted small">Precio por confirmar</p>}
         <p className="muted small">{p.domestic_store_count} tiendas chilenas · {p.international_store_count} internacionales</p>
+        {p.history_low && <p className="muted small" data-history-low="">Precio más bajo que vimos: <strong><Price value={p.history_low.price} /></strong> en {p.history_low.store_name}, {p.history_low.current ? 'vigente hoy' : <>el <time dateTime={p.history_low.since_day}>{day(p.history_low.since_day)}</time></>}{p.tracked_since && <> · lo seguimos desde el <time dateTime={p.tracked_since}>{day(p.tracked_since)}</time></>}.</p>}
         {p.rating && <p className="muted small">Valoración: {p.rating.value} · {p.rating.reviews} reseñas en {p.rating.store}</p>}
         {p.price_spread_warning && <p className="warn small" role="note">La diferencia entre tiendas es grande: confirma que sea el mismo tamaño y versión antes de comprar.</p>}
         <div className="actions">
-          {primaryOffers.map(offer => safeUrl(offer.url) && <a className="btn btn-primary btn-lg" key={offer.store} href={safeUrl(offer.url)} title={offer.status !== 'available' ? offer.status_label : undefined} target="_blank" rel="noopener nofollow sponsored">Ver en {offer.store_name}<span className="sr-only"> (se abre en otra pestaña){offer.status !== 'available' ? ` · ${offer.status_label}` : ''}</span></a>)}
+          {primaryOffers.map(offer => safeUrl(offer.url) && <a className="btn btn-primary btn-lg" key={offer.store} href={storeUrl(safeUrl(offer.url)!)} data-store={offer.store} data-best="1" title={offer.status !== 'available' ? offer.status_label : undefined} target="_blank" rel="noopener nofollow sponsored">Ver en {offer.store_name}<span className="sr-only"> (se abre en otra pestaña){offer.status !== 'available' ? ` · ${offer.status_label}` : ''}</span></a>)}
           <FavoriteButton id={p.id} name={p.name} />
         </div>
       </div>
@@ -157,7 +161,7 @@ export default async function ProductPage({ params, searchParams }: {
       <div className="offers">{p.card_offers.map((offer, index) => <div className="offer" key={index}>
         <div><div className="offer-store">{offer.store_name}</div><div className="offer-sub"><span className="tag tag-est">Con {offer.card_name}</span></div></div>
         <div className="offer-price"><Price value={offer.price} /><small>Precio normal: <Price value={offer.normal_price} /></small></div>
-        {safeUrl(offer.url) && <a className="btn btn-soft btn-sm" href={safeUrl(offer.url)} target="_blank" rel="noopener nofollow sponsored" aria-label={`Ver ${p.name} en ${offer.store_name} con ${offer.card_name} (se abre en otra pestaña)`}>Ver en tienda</a>}
+        {safeUrl(offer.url) && <a className="btn btn-soft btn-sm" href={storeUrl(safeUrl(offer.url)!)} data-store={offer.store} target="_blank" rel="noopener nofollow sponsored" aria-label={`Ver ${p.name} en ${offer.store_name} con ${offer.card_name} (se abre en otra pestaña)`}>Ver en tienda</a>}
       </div>)}</div>
     </section>}
     {p.search_elsewhere.length > 0 && <section className="section section-sub">

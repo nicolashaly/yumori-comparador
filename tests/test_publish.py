@@ -76,7 +76,13 @@ def test_indexnow_lists_only_products_that_changed_that_day():
 def test_indexnow_posts_the_public_key_and_never_raises():
     urls = ["https://yumori.cl/p/0123456789"]
     with setup(), patch.object(publish_db, "changed_urls", return_value=urls),             patch.object(publish_db.urllib.request, "urlopen") as urlopen, patch.object(publish_db, "log") as log:
+        served = urlopen.return_value.__enter__.return_value
+        served.read.return_value = b"otra-clave\n"  # el sitio todavía sirve otra clave: no se avisa
         publish_db.notify_indexnow()
+        assert urlopen.call_count == 1 and "no se avisa" in log.call_args.args[0]
+        served.read.return_value = publish_db.KEY_FILE.read_bytes()
+        publish_db.notify_indexnow()
+        assert urlopen.call_args_list[1].args[0].full_url == "https://yumori.cl/indexnow.txt"
         req = urlopen.call_args.args[0]
         body = json.loads(req.data)
         assert req.full_url == "https://api.indexnow.org/indexnow" and req.get_method() == "POST"

@@ -20,6 +20,9 @@ export const jsonLd = (data: unknown) => JSON.stringify(data).replace(/[<>&\u202
 // categoría serían miles de combinaciones casi vacías. Reciben las búsquedas genéricas ("protector solar coreano").
 const KIND_SECTION: Record<string, 'asiatica' | 'dermocosmetica'> = { '/explorar': 'asiatica', '/dermocosmetica': 'dermocosmetica' };
 export const KIND_MIN = 5;  // con menos productos la página queda casi vacía: noindex y fuera del sitemap (rubor, 2 el 2026-12-05)
+// Marcas con menos productos con stock: su página queda casi vacía (sin stock no se muestran por defecto). Siguen existiendo,
+// con noindex,follow y fuera del sitemap; vuelven solas cuando les entra stock. 127 de 238 marcas asiáticas el 2026-12-10.
+export const BRAND_MIN = 3;
 const KIND_WORDS: Record<string, string> = { 'protector solar': 'protector solar o bloqueador' };  // como se busca en Chile
 
 // Indexables: el listado general, por marca, por categoría y por tipo (con su página). Búsquedas, filtros y orden son
@@ -50,6 +53,7 @@ export function listingMeta(baseTitle: string, baseDescription: string, base: st
         const category = first('cat') ? data.categories.find(c => c.slug === first('cat')) : undefined;
         const kindInfo = kind ? data.kinds?.[section ?? 'asiatica']?.find(k => k.name === kind) : undefined;
         if (kindInfo && kindInfo.count < KIND_MIN) clean = false;  // existe, con su título, pero casi vacía: noindex
+        if (brand && brand.in_stock < BRAND_MIN) clean = false;  // idem para las marcas
         if ((first('marca') && !brand) || (first('cat') && !category) || (kind && !kindInfo)) clean = false;
         else {
           const kindName = kind && kind.charAt(0).toUpperCase() + kind.slice(1);

@@ -103,7 +103,8 @@ def seed(path):
     save(db, "gone.cl", [item(2, "Other Cleanser 150ml", 15000)], seen_at="2026-10-02T00:00:00+00:00")
     save(db, "foreign.invalid", [item(3, title, 1732, currency="USD"),
                                  item(4, "Foreign Only Toner 250ml", 1732, currency="USD")])
-    save(db, "valid.cl", [item(1, title), {**item(5, "Unavailable Cream 50ml"), "available": 0},
+    save(db, "valid.cl", [{**item(1, title), "gtin": "08809416470009"}, {**item(5, "Unavailable Cream 50ml"), "available": 0},
+                         {**item(9, "Lip Sleeping Mask 20g"), "vendor": "Laneige"},  # marca con 1 producto: bajo BRAND_MIN
                          item(6, "Snail Routine Kit 100ml"),
                          {**item(7, "Cicaplast Balm 40ml"), "vendor": "La Roche-Posay"},
                          {**item(8, "Cicaplast Routine Kit 40ml"), "vendor": "La Roche-Posay"}],
@@ -237,6 +238,7 @@ def verify(origin, api_origin, pid, alias):
     verify_csp(origin, doc, headers)
     assert doc.canonical and doc.canonical.endswith(f"/p/{pid}"), doc.canonical
     assert data["catalog_last_update"] in doc.times, doc.times
+    assert ("data-history-low" in html) == bool(data["product"]["history_low"])  # el mínimo histórico solo si la API lo da
     for offer in data["product"]["domestic_offers"] + data["product"]["international_offers"]:
         assert offer["status_label"] in doc.visible, offer
         assert any(attrs.get("data-store-id") == offer["store"] and attrs.get("data-offer-status") == offer["status"]
@@ -253,6 +255,22 @@ def verify(origin, api_origin, pid, alias):
                        and a.get("data-captured-at") == observation["captured_at"]
                        and a.get("data-price-amount") == str(observation["price"]["amount"])
                        and a.get("data-currency") == "CLP" for a in doc.prices), (store, observation)
+    # Enlaces a tiendas: con utm_source y data-store (el evento de clic de GA4 los reconoce por ese atributo).
+    store_links = [a["href"] for t, a in doc.elements if t == "a" and a.get("data-store")]
+    assert store_links and all("utm_source=yumori" in href for href in store_links), store_links
+    # Archivos fijos con caché de un día; las páginas siguen sin caché (nonce de la CSP). Manifest e iconos existen.
+    assert headers.get("Cache-Control") == "no-store", headers.get("Cache-Control")
+    for path in ("/static/fonts/fraunces-latin-600-normal.woff2", "/manifest.webmanifest", "/apple-icon.png", "/favicon.ico"):
+        with urlopen(origin + path, timeout=5) as response:  # binarios: sin decodificar
+            assert response.status == 200, path
+            if path != "/favicon.ico":  # Next lo sirve fuera del proxy, con su propia caché
+                assert response.headers.get("Cache-Control") == "public, max-age=86400", (path, response.headers.get("Cache-Control"))
+    # Informe congelado: se publica con su canónica y CSP, y una dirección de informe que no existe da 404.
+    status, html, _, headers = get(origin + "/informes/black-friday-2026", headers=True)
+    assert status == 200 and "En cifras" in html and "Cómo medimos" in html, (status, html[:300])
+    verify_csp(origin, Document(html), headers)
+    for slug in ("no-existe", "constructor", "__proto__", "toString"):  # nada heredado de Object cuenta como informe
+        assert get(origin + f"/informes/{slug}")[0] == 404, slug
     status, _, _, headers = get(origin + f"/p/{alias}", headers=True, redirect=False)
     assert status == 308 and headers.get("Location") == f"/p/{pid}", (status, headers)
     status, _, final = get(origin + f"/p/{alias}")
@@ -280,12 +298,33 @@ def verify(origin, api_origin, pid, alias):
     # JSON-LD: Product solo con stock confirmado en Chile (sin offers sería un error crítico para Google).
     lds = lambda html: [json.loads(m)["@type"] for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)]
     assert lds(get(origin + f"/p/{pid}")[1]) == ["Product", "BreadcrumbList"]
+    product_ld = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', get(origin + f"/p/{pid}")[1], re.S).group(1))
+    assert product_ld.get("gtin13") == "8809416470009"  # el código de barras del fixture, sin el cero de GTIN-14
+    assert "Organization" in lds(get(origin + "/")[1])
+    # Marcas con menos de BRAND_MIN productos con stock: la página existe, pero noindex y fuera del sitemap.
+    thin = [b for b in site["brands"]["asiatica"] if b["slug"] != "sin-marca" and b["in_stock"] < 3]
+    assert thin, "el fixture debe tener una marca bajo el mínimo"
+    for b in thin:
+        assert "noindex" in robots(Document(get(origin + f"/marcas/{b['slug']}")[1])), b
+    # /ofertas: su propia dirección, indexable y con canónica limpia; los enlaces del inicio llevan ahí.
+    html = get(origin + "/ofertas")[1]
+    assert "noindex" not in robots(Document(html)) and re.search(r'<link rel="canonical" href="[^"]*/ofertas"', html), "ofertas"
     listing = json.loads(get(api_origin + "/api/v1/products?sinstock=1&packs=0&seccion=asiatica&q=unavailable")[1])
     out = next(p for p in listing["items"] if "Unavailable Cream" in p["name"])
     assert lds(get(origin + f"/p/{out['id']}")[1]) == ["BreadcrumbList"], out
     # Sitemap: los productos de la API (los que una tienda chilena aún lista), cada uno con su lastmod.
     expected = {f"{origin}/p/{p['id']}": p["lastmod"] for p in json.loads(get(api_origin + "/api/v1/sitemap")[1])["products"]}
-    xml = get(origin + "/sitemap.xml")[1]
+    # /sitemap.xml es un índice: páginas y productos repartidos según cuántas tiendas chilenas los tienen con stock.
+    index = get(origin + "/sitemap.xml")[1]
+    children = re.findall(r"<sitemap><loc>([^<]*)</loc></sitemap>", index)
+    assert [c.rsplit("/", 1)[1] for c in children] == ["paginas.xml", "productos-comparables.xml", "productos-con-stock.xml", "productos-sin-stock.xml"], index
+    xml = "".join(get(origin + "/sitemaps/" + c.rsplit("/", 1)[1])[1] for c in children)
+    assert get(origin + "/sitemaps/otro.xml")[0] == 404
+    assert f"{origin}/informes/black-friday-2026</loc>" in xml  # los informes van en paginas.xml
+    assert f"{origin}/ofertas</loc>" in xml
+    sitemap_site = json.loads(get(api_origin + "/api/v1/site")[1])
+    for b in sitemap_site["brands"]["asiatica"]:
+        assert (f"{origin}/marcas/{b['slug']}</loc>" in xml) == (b["slug"] != "sin-marca" and b["in_stock"] >= 3), b
     found = dict(re.findall(r"<loc>([^<]*/p/[0-9a-f]{10})</loc>\s*<lastmod>([^<]*)</lastmod>", xml))
     assert expected and {u: d[:10] for u, d in found.items()} == expected, (expected, found)
     return checks + 12 + verify_remaining(origin, api_origin, pid, alias)

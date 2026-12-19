@@ -9,7 +9,7 @@ import time
 from datetime import datetime, timezone
 
 import publish_db
-from db import BY_BRAND, DB, PAUSED, connect, done_today, save, short_read
+from db import BY_BRAND, DB, PAUSED, connect, done_today, read_any, save, short_read
 from scrapers import brand_text
 from scrapers.common import ScrapeCompletion
 from scrapers.dbs import dbs
@@ -22,12 +22,12 @@ from scrapers.novasalud import novasalud
 from scrapers.paris import paris
 from scrapers.sfcc import sfcc
 from scrapers.shopify import shopify
-from scrapers.woocommerce import woocommerce
+from scrapers.vierose import vierose
 from scrapers.yesstyle import yesstyle
 
 
 STORES = {  # dominio -> adaptador
-    "vierosecosmetics.cl": woocommerce,
+    "vierosecosmetics.cl": vierose,
     "moonbow.cl": shopify,
     "nooki.cl": shopify,
     "coreanachile.cl": shopify,
@@ -148,7 +148,9 @@ if __name__ == "__main__":
             brand_text.refresh(db)
         except Exception as e:
             log(f"textos de las marcas: ERROR {e}")
-    if not sys.argv[1:]:  # corrida completa terminada: una tienda que no se pudo leer en ella queda "sin conexión" (ver Catalog.stale)
+    if not sys.argv[1:] and not read_any(db, started):
+        log("scrape: ninguna tienda trajo productos (¿sin red?), no cuenta como corrida completa ni se publica")
+    elif not sys.argv[1:]:  # corrida completa terminada: una tienda que no se pudo leer en ella queda "sin conexión" (ver Catalog.stale)
         db.execute("INSERT OR REPLACE INTO meta VALUES('run:done', ?)", (started,))
         db.commit()
         publish_db.publish()  # no hace nada sin data/publish.json y nunca lanza

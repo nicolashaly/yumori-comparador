@@ -2,6 +2,7 @@
 import json
 import re
 import sqlite3
+from collections import Counter
 from contextlib import closing
 from datetime import datetime
 from html.parser import HTMLParser
@@ -78,7 +79,7 @@ def filters(qs):
              section="" if section == "todas" or event else section, event=event)
     if f["pmin"] is not None and f["pmax"] is not None and f["pmin"] > f["pmax"]:
         raise ValueError("El precio mínimo supera al máximo")
-    return g("q"), f, g("orden") or ("descuento" if event else ""), integer(g("pagina"), 1, 100000, 1)
+    return g("q"), f, g("orden") or ("descuento" if event or f["deals"] else ""), integer(g("pagina"), 1, 100000, 1)
 
 
 def money(amount, currency):
@@ -158,7 +159,13 @@ def detail(p, cat):
                 includes=[dict(product_id=pid, quantity=n, pack_size=p.pack_sizes.get(pid)) for pid, n in p.includes],
                 included_in=[dict(product_id=pid, quantity=n) for pid, n in p.included_in], small_format=p.small_format,
                 related=[summary(other) for other in cat.related(p)], shipping_reviewed=REVIEWED,
-                price_spread_warning=bool(p.domestic and p.spread >= 0.4))
+                price_spread_warning=bool(p.domestic and p.spread >= 0.4),
+                # el precio más bajo con stock que vimos en una tienda chilena (Product.low, catalog.history_low); None sin historial suficiente
+                history_low=dict(price=money(p.low[0], "CLP"), store=p.low[1], store_name=store_name(p.low[1]), since_day=p.low[2],
+                                 current=p.low[3]) if p.low else None,
+                tracked_since=p.tracked_since,
+                # JSON-LD: EAN-13 (y UPC-12 con su cero) en 13 dígitos; un GTIN-14 de caja o pack no describe la unidad
+                gtin13=p.gtin[1:] if p.gtin and p.gtin[0] == "0" else None)
     for key in ("contents", "includes", "included_in"):
         for row in data[key]:
             linked = cat.by_id.get(row["product_id"])
@@ -252,9 +259,29 @@ class LegalBlocks(HTMLParser):
                     break
 
 
+_site_memo = (None, None, None)  # (catálogo, hora, respuesta): una sola, la vigente
+
+
 def site(cat):
+    """Datos comunes de todas las páginas. Dependen solo del catálogo y de la hora (las ofertas del inicio rotan cada hora y el evento
+    en curso cambia con la fecha), así que se recuerdan: armarlos recorre el catálogo varias veces (~120 ms por página en producción)."""
+    global _site_memo
+    hour = datetime.now().strftime("%Y-%m-%d %H")
+    memo_cat, memo_hour, data = _site_memo  # una sola lectura: otro hilo puede reemplazarla
+    if memo_cat is cat and memo_hour == hour:
+        return data
+    data = build_site(cat, hour)
+    _site_memo = (cat, hour, data)
+    return data
+
+
+def build_site(cat, hour):
+    # productos con stock de cada marca, con la regla de Explorar (_match): el número que ve su página por defecto. El frontend deja
+    # sin indexar y fuera del sitemap las marcas con muy pocos (lib/seo BRAND_MIN). Una marca es de una sola sección (section_of).
+    stocked = Counter(p.brand_slug for p in cat.products if cat._match(p, stock=True, section=""))
+
     def brands(source):
-        return [dict(slug=slug, name=value[0], count=value[1])
+        return [dict(slug=slug, name=value[0], count=value[1], in_stock=stocked[slug])
                 for slug, value in sorted(source.items(), key=lambda x: words(x[1][0]))]
 
     facets = {section: cat.counts(stock=True, section=section) for section in ("asiatica", "dermocosmetica")}  # una pasada por sección
@@ -287,7 +314,7 @@ def site(cat):
                 live_event_summary=dict(product_count=live_total, store_count=len(live_stores)) if live_total else None,
                 section_counts=dict(cat.section_counts), top_brands=[dict(slug=s, name=n, count=c) for s, n, c in cat.top_brands(10)],
                 spread=[summary(p) for p in cat.top_spread()], drops=[summary(p) for p in cat.drops()],
-                deals=[summary(p) for p in cat.deal_picks(seed=datetime.now().strftime("%Y-%m-%d %H"))],
+                deals=[summary(p) for p in cat.deal_picks(seed=hour)],
                 deals_total=cat.search(stock=True, deals=True)[1], deal_days=DEAL_DAYS, deal_show_percent=DEAL_SHOW),
             "brands": {"asiatica": brands(cat.brands), "dermocosmetica": brands(cat.derm_brands)},
             # tipos de producto con stock, con el mismo número que muestra ?tipo= (listados indexables y sitemap)
@@ -313,14 +340,18 @@ def history(p, db_path, page, limit):
 
 def sitemap_products(cat, db_path):
     """Productos del sitemap: los que alguna tienda chilena aún lista (Product.listed_in_chile), con `lastmod`, el día de su último
-    cambio observado de precio, stock o precio tachado (save() solo agrega una fila de precio cuando algo de eso cambia)."""
+    cambio observado de precio, stock o precio tachado (save() solo agrega una fila de precio cuando algo de eso cambia).
+    `segment` reparte el sitemap en archivos según cuántas tiendas chilenas lo tienen con stock, para ver en Search Console qué
+    parte indexa Google; no cambia qué productos entran."""
     with closing(sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)) as db:
         last = dict(db.execute("SELECT listing_id, MAX(ts) FROM price GROUP BY listing_id"))
     out = []
     for p in cat.products:
         if p.listed_in_chile:
             ts = max((last.get(o.listing_id) or "" for o in [*p.offers, *p.intl]), default="")
-            out.append({"id": p.id, "lastmod": local_day(ts) if ts else None})
+            stores = len({o.store for o in p.in_stock})  # tiendas chilenas con stock hoy
+            out.append({"id": p.id, "lastmod": local_day(ts) if ts else None,
+                        "segment": "comparables" if stores > 1 else "con-stock" if stores else "sin-stock"})
     return out
 
 

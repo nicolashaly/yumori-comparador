@@ -25,6 +25,8 @@ DEAL_DAYS = 14  # ventana del precio de referencia: el más alto que vimos en es
 DEAL_PCT = 10  # baja mínima (%) para contar como oferta en el filtro y en Catalog.deals
 DEAL_MIN = 20  # productos en oferta que debe tener una tienda para aparecer en Catalog.deals
 DEAL_SHOW = 20  # baja mínima (%) para la franja de ofertas del inicio (Catalog.deal_picks): solo las que valen la pena
+LOW_DAYS = DEAL_DAYS  # historial mínimo (días) para mostrar "el precio más bajo que vimos" (Product.low)
+COUNTS_KEEP = 2000  # combinaciones de filtros que counts() recuerda por catálogo (~400 marcas, tipos y categorías, con y sin stock)
 # Eventos de ofertas (hora de Chile, ambos días incluidos). Solo cuentan las bajas que EMPEZARON dentro de sus fechas: una rebaja que ya
 # venía de antes no es del evento. Las tiendas no marcan sus productos como "Cyber" en lo que leemos, así que no hay otra forma honesta de
 # saberlo. Black Friday se calcula solo cada año (black_friday); CyberDay (junio) y el Cyber de octubre los fija cada año la Cámara de
@@ -202,6 +204,9 @@ class Product:
     variant: str = ""  # solo si otro producto se llama igual (tonos de maquillaje): la variante de la tienda, para distinguirlos
     brand_site: str = ""  # dominio del sitio oficial de la marca cuyo texto se sumó a `text` (ver official_text); "" si ninguno
     section: str = "asiatica"  # "asiatica" o "dermocosmetica", por marca (ver section_of)
+    low: tuple | None = None  # (precio, tienda, día, vigente hoy) más bajo con stock que vimos en una tienda chilena; None sin LOW_DAYS de historial. Ver history_low
+    tracked_since: str | None = None  # día (hora local) de nuestra primera lectura de este producto en una tienda chilena
+    gtin: str | None = None  # código de barras (14 dígitos, scrapers.common.gtin) si sus tiendas publican uno solo y ningún otro producto lo usa
 
     @property
     def domestic(self):
@@ -358,6 +363,52 @@ def price_since(db):
         WHERE prev IS NULL OR prev != price GROUP BY listing_id"""))
 
 
+def price_lows(db):
+    """{listing_id: (primera lectura, (precio, ts) más bajo del historial sin la fila actual, (precio, ts) de la fila actual)} en CLP.
+    Un precio cuenta solo si tenía stock, está en PRICE_RANGE y no parece un error de carga frente al último precio que sí contó
+    (db.anomaly, la misma regla que save()); así una baja errónea que se repite no pasa a ser la referencia. La fila actual va aparte
+    porque el catálogo la revisa además contra el máximo de DEAL_DAYS (Catalog.suspect). None donde no hay un precio que cuente."""
+    out, rows = {}, db.execute("""SELECT p.listing_id, p.price, p.available, p.ts FROM price p JOIN listing l ON l.id = p.listing_id
+                                  WHERE l.currency = 'CLP' ORDER BY p.listing_id, p.ts, p.rowid""").fetchall()
+    for i, (lid, price, available, ts) in enumerate(rows):
+        first, low, _, accepted = out.get(lid, (ts, None, None, None))
+        last = i + 1 == len(rows) or rows[i + 1][0] != lid
+        ok = bool(price) and not anomaly(price, accepted)  # anomaly() también rechaza lo que está fuera de PRICE_RANGE
+        if ok:
+            accepted = price
+        valid = (price, ts) if ok and available else None
+        if not last and valid and (low is None or price < low[0]):
+            low = valid
+        out[lid] = (first, low, valid if last else None, accepted)
+    return {lid: v[:3] for lid, v in out.items()}
+
+
+def history_low(rows, lows, suspect=(), unconfirmed=(), now=None):
+    """((precio, tienda, día, vigente) más bajo con stock en una tienda chilena, día de la primera lectura) de un producto, o (None, día).
+    `día`: desde cuándo rigió ese precio. `vigente`: es el precio actual de esa tienda y se pudo confirmar en la última lectura.
+    `suspect`: listings con el precio actual por confirmar (no cuenta); `unconfirmed`: listings de una tienda sin conexión o que ya no
+    lo lista (su último precio cuenta como historial, no como vigente). Empate: la tienda por orden alfabético (sin favoritismo), luego
+    el precio vigente (si la tienda volvió hoy a su mínimo, se dice "vigente hoy") y luego el día más antiguo.
+    Sin LOW_DAYS de historial no hay mínimo: "el más bajo desde hace 3 días" no dice nada."""
+    cands, firsts = [], []
+    for r in rows:
+        if r[12] != "CLP" or r[0] not in lows:
+            continue
+        first, low, current = lows[r[0]]
+        firsts.append(first)
+        if low:
+            cands.append((low[0], r[1], low[1], False))
+        if current and r[0] not in suspect:
+            cands.append((current[0], r[1], current[1], r[0] not in unconfirmed))
+    if not firsts:
+        return None, None
+    first = min(firsts)
+    if datetime.fromisoformat(first) > (now or datetime.now(timezone.utc)) - timedelta(days=LOW_DAYS) or not cands:
+        return None, local_day(first)
+    price, store, ts, live = min(cands, key=lambda c: (c[0], store_name(c[1]).lower(), not c[3], c[2]))
+    return (price, store, local_day(ts), live), local_day(first)
+
+
 def local_day(ts):
     """Instante UTC guardado -> día en hora local ("2026-10-05"), o None."""
     return datetime.fromisoformat(ts).astimezone().date().isoformat() if ts else None
@@ -419,7 +470,7 @@ def same_line(a, b):
 class Catalog:
     def __init__(self, db, sync=True):
         """`sync`: anota en `db` los ids que cambiaron (listing.pid y product_alias, ver db.sync_aliases); False para armar el catálogo sin escribir."""
-        ref, since, btexts = price_drops(db), price_since(db), brand_texts(db)
+        ref, since, btexts, lows = price_drops(db), price_since(db), brand_texts(db), price_lows(db)
         self.products = []
         fx = db.execute("SELECT usd_clp, date FROM fx ORDER BY date DESC LIMIT 1").fetchone()
         self.usd_clp, self.fx_date = fx if fx else (None, None)
@@ -520,7 +571,9 @@ class Catalog:
             else:
                 names = {" ".join(w for w in norm(clean(r[2], brand_name, size)).split() if w not in MINI) for r in rows}  # sin "mini": la miniatura y el tamaño normal comparten nombre
                 aliases = frozenset(a for a in names if len(a.split()) >= 2 and len(a) >= 9)
+            low, tracked = history_low(rows, lows, self.suspect, {r[0] for r in rows if r[1] in self.stale or r[0] in self.missing})
             self.products.append(Product(
+                low=low, tracked_since=tracked, gtin=codes.pop() if len(codes := {r[15] for r in rows if r[15]}) == 1 else None,
                 id=pid, name=name, brand=brand_name, brand_slug="-".join(brand) or "sin-marca", size=size, mini=mini,
                 image=gallery[0] if gallery else None, images=gallery[:GALLERY], alts=alts, offers=offers,
                 intl=sorted((IntlOffer(r[0], r[1], r[6], r[7], r[5], bool(r[8]), self.stale.get(r[1]), self.missing.get(r[0]),
@@ -541,6 +594,10 @@ class Catalog:
             if len(ps) > 1:
                 for p in ps:
                     p.variant = "" if hints.get(p.id, "").lower() in ("", "default title") else hints[p.id]
+        owners = Counter(p.gtin for p in self.products if p.gtin)
+        for p in self.products:
+            if p.gtin and owners[p.gtin] > 1:  # el mismo código en dos productos no identifica a ninguno (tiendas que lo repiten)
+                p.gtin = None
         self.by_id = {p.id: p for p in self.products}
         # brands, stores e intl_*: solo la sección asiática, lo que el sitio mostraba antes de que existiera la dermocosmética (sus páginas
         # no cambian); la otra sección tiene los suyos (derm_brands, derm_stores)
@@ -567,6 +624,7 @@ class Catalog:
         self.deals = sorted(({"store": s, "name": store_name(s), "count": len(d), "median": round(statistics.median(d)), "max": max(d)}
                              for s, d in by_store.items() if len(d) >= DEAL_MIN), key=lambda x: words(x["name"]))
         self._facets = {}
+        self._counts = {}  # counts() sin búsqueda: solo dependen del catálogo (ver counts)
         self._link_packs()
         # ids que cambiaron desde la última vez (cambio de reglas de matching o de datos): el viejo apunta al nuevo. Los listings sin id guardado
         # parten de su id por texto (antes de unir por GTIN), así el primer armado con GTIN no deja huérfanos los favoritos guardados.
@@ -725,6 +783,17 @@ class Catalog:
         """El número de cada opción de los filtros de Explorar: cuántos productos quedan al marcarla, con los DEMÁS filtros aplicados
         (las opciones de un mismo filtro se suman entre sí, como en search()). Así el número coincide con la lista que se va a ver."""
         filters["tokens"] = words(q).split()
+        # Sin búsqueda el resultado solo depende del catálogo: se recuerda. Son los listados que más se piden (y los que recorre
+        # Googlebot: marcas, tipos y categorías), y cada cálculo recorre todo el catálogo 5 veces. Con evento también: in_event solo
+        # mira las fechas del evento (van en la clave), no el día de hoy. En producción era el 83 % de /black-friday (0,44 s).
+        def hashable(v):
+            if isinstance(v, dict):  # el evento
+                return tuple(sorted(v.items()))
+            return tuple(sorted(set(v))) if isinstance(v, (list, tuple, set)) else v
+        key = None if filters["tokens"] else tuple(sorted((k, hashable(v)) for k, v in filters.items()))
+        hit = self._counts.get(key)  # una sola lectura: otro hilo puede vaciar la memoria entre un `in` y un `[]`
+        if hit is not None:
+            return hit
         out = {name: Counter(v for p in self.products if self._match(p, **{**filters, key: ()}) for v in values(p))
                for name, (key, values) in self.FACETS.items()}
         if filters.get("deals"):  # con el filtro de ofertas, cada tienda cuenta solo sus propias bajas (misma regla que _match con tiendas)
@@ -733,6 +802,10 @@ class Catalog:
         if filters.get("event"):  # en un evento, igual: cada tienda cuenta solo sus propias bajas del evento
             ev, rest = filters["event"], {**filters, "stores": (), "event": None}
             out["tienda"] = Counter(o.store for p in self.products if self._match(p, **rest) for o in p.offers if in_event(o, ev))
+        if key is not None:
+            if len(self._counts) >= COUNTS_KEEP:  # tope de memoria ante combinaciones de filtros sin fin; se vuelve a llenar solo
+                self._counts.clear()
+            self._counts[key] = out
         return out
 
     def search(self, q="", brand="", stores=(), pmin=None, pmax=None, stock=False, multi=False, sort="", page=1, packs=False,
@@ -834,12 +907,23 @@ _cache_lock = threading.Lock()
 REFRESH = 60  # segundos mínimos entre reconstrucciones (ratings.py escribe en la base mientras el sitio corre)
 
 
+def _stale(cached, mtime):
+    return cached is None or ((_cache["mtime"] != mtime or not cached.synced) and time.time() - _cache["built"] > REFRESH)
+
+
 def get_catalog():
-    """Catálogo en memoria; se reconstruye si cambió la base de datos y pasó al menos REFRESH segundos."""
-    with _cache_lock:
+    """Catálogo en memoria; se reconstruye si cambió la base de datos y pasó al menos REFRESH segundos.
+
+    Armarlo toma segundos: mientras un hilo arma el nuevo, los demás siguen respondiendo con el anterior
+    (antes esperaban todos, Googlebot incluido). Solo sin catálogo previo hay que esperar."""
+    cached = _cache["catalog"]
+    if not _stale(cached, DB.stat().st_mtime):
+        return cached
+    if not _cache_lock.acquire(blocking=cached is None):
+        return cached
+    try:
         mtime = DB.stat().st_mtime
-        cached = _cache["catalog"]
-        if cached is None or ((_cache["mtime"] != mtime or not cached.synced) and time.time() - _cache["built"] > REFRESH):
+        if _stale(_cache["catalog"], mtime):  # otro hilo pudo terminarlo mientras se esperaba el lock
             db = connect(DB)
             try:
                 cat = Catalog(db)
@@ -847,3 +931,5 @@ def get_catalog():
                 db.close()
             _cache.update(mtime=DB.stat().st_mtime if cat.synced else mtime, built=time.time(), catalog=cat)
         return _cache["catalog"]
+    finally:
+        _cache_lock.release()

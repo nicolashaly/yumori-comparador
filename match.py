@@ -22,6 +22,19 @@ STOP = {"protector", "solar", "filtro", "pa", "de", "con", "para", "el", "la", "
 PACK = re.compile(r"^\W*pack\b|\b((?<!effaclar )duos?|trios?|sets?|kits?|bundles?|combos?|rutina|routine|pack of [2-9]|[2-9][- ]?packs?|1\+1)\b")
 
 
+# Compuestos que unas tiendas escriben juntos y otras separados ("Anticaspa" / "Anti Caspa", "Sunstick" / "Sun Stick"). Se SEPARAN, no se
+# juntan: así merge_similar sigue viendo las palabras de variante (cream, stick, oil, gel...). Juntarlos unía 5 grupos dudosos
+# ("Pure Vitamin C12 Oil Control" con "Pure Vitamin C12 Serum"); separarlos, 20 sin dudas. Lista medida en la base real el 2026-12-19.
+COMPOUNDS = [("eye", "cream"), ("hyalu", "cica"), ("sun", "stick"), ("sun", "cream"), ("oil", "control"), ("anti", "imperfecciones"),
+             ("fusion", "water"), ("anti", "manchas"), ("anti", "pigment"), ("tea", "tree"), ("roll", "on"), ("gift", "card"),
+             ("water", "gel"), ("soothing", "sun"), ("lip", "gloss"), ("anti", "edad"), ("atopi", "control"), ("anti", "caspa"),
+             ("anti", "arrugas"), ("uv", "mune"), ("anti", "rojeces"), ("mood", "like"), ("wet", "skin"), ("anti", "caida"),
+             ("clear", "pad"), ("cica", "tree"), ("dermo", "pediatrics"), ("aqua", "beelicious"), ("gua", "sha"), ("long", "lasting"),
+             ("dewy", "ful"), ("black", "snail"), ("black", "head")]
+SPLIT = {a + b: f"{a} {b}" for a, b in COMPOUNDS}
+COMPOUND = re.compile(r"\b(?:" + "|".join(f"{a}-?{b}" for a, b in COMPOUNDS) + r")\b")
+
+
 def words(s):
     s = unicodedata.normalize("NFKD", s.lower())
     s = "".join(c for c in s if not unicodedata.combining(c))
@@ -45,6 +58,13 @@ def parse(text, preserve_spf=True):
     if any(x.endswith(("ml", "g")) for x in sizes):
         sizes = tuple(x for x in sizes if not x.endswith("oz"))  # "100 g / 3.52 oz": sobra la de oz
     s = re.sub(r"(\d+(?:[.,]\d+)?)\s*(ml|gr|g|oz|kg)\b", " ", s)
+    # Moonbow escribe "Skin 1004" en el título: sin juntarla la marca no se reconoce. Solo en títulos: el vendor "SKIN 1004" de Bom Beauty
+    # trae "Ampoule (2 tamaños)" sin tamaño, y reconocerlo sacaba a Viero y Ahumada de dos grupos buenos (medido el 2026-12-19)
+    s = re.sub(r"\bskin 1004\b", "skin1004", s)
+    s = re.sub(r"\bsun[- ]screen\b", "sunscreen", s)  # "Sun Screen" y "Sunscreen" son lo mismo (Round Lab Birch Juice Tone-Up, 2026-12-19)
+    s = COMPOUND.sub(lambda m: SPLIT[m.group(0).replace("-", "")], s)
+    s = re.sub(r"\b(\d+)-?(pads?)\b", r"\1 \2", s)  # "50pads" = "50 Pads" (Celimax TXA Body Clarifying Pad, 2026-12-19)
+    s = re.sub(r"\bpads\b", "pad", s)  # "Toner Pad 70 Pads" y "Toner Pad 70": el plural no distingue productos
     s = re.sub(r"\b1[- ]?(?:pack|ea)\b", " ", s)  # "1-Pack"/"1ea": unidad normal de tiendas oficiales; "2-Pack"/"3ea" siguen distinguiendo
     s = re.sub(r"\d+(?:[.,]\d+)?\s*fl\.?\s*oz\b", " ", s)  # "3.38 fl. oz": el tamaño ya viene en ml
     tokens = re.findall(r"[a-z0-9]+", s.replace("&", " "))

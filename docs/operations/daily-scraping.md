@@ -10,7 +10,7 @@
 
 - **Hora del PC:** la del sistema, que es la de Chile (`America/Santiago`, con cambio de horario incluido).
 - **Cambiar la hora:** `powershell -ExecutionPolicy Bypass -File install_schedule.ps1 -Hora 09:00`.
-- **Dos disparadores:** el de las 07:00 solo falló en el notebook (ver abajo) y el de inicio de sesión solo no corre si el PC no se reinicia ni se vuelve a iniciar sesión (suspender no cuenta; pasó el 2026-10-24). Con los dos, `scrape.py --diario` se omite si ya hubo una corrida completa ese día (`done_today`). Una corrida cortada no cuenta y se repite.
+- **Dos disparadores:** el de las 07:00 solo falló en el notebook (ver abajo) y el de inicio de sesión solo no corre si el PC no se reinicia ni se vuelve a iniciar sesión (suspender no cuenta; pasó el 2026-10-24). Con los dos, `scrape.py --diario` se omite si ya hubo una corrida completa ese día (`done_today`). Una corrida cortada no cuenta y se repite. Tampoco cuenta una sin red: el 2026-12-18 la tarea partió con el PC recién despierto, todas las tiendas dieron `getaddrinfo failed` y antes eso marcaba la corrida como completa (todas "Sin conexión" y sin reintento ese día).
 - **Quitar las tareas:** `Unregister-ScheduledTask -TaskName Yumori-scrape,Yumori-ratings -Confirm:$false`.
 
 ## Qué PC hace qué (al 2026-10-03)

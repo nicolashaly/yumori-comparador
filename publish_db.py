@@ -89,7 +89,13 @@ def notify_indexnow():
         urls = changed_urls()
         if not urls:
             return
-        body = {"host": SITE.removeprefix("https://"), "key": KEY_FILE.read_text(encoding="ascii").strip(),
+        key = KEY_FILE.read_text(encoding="ascii").strip()
+        # Avisar con una clave que el sitio aún no sirve la quema: Bing la marca inválida y no vuelve a verificarla (pasó el 2026-12-07).
+        with urllib.request.urlopen(urllib.request.Request(f"{SITE}/indexnow.txt", headers={"User-Agent": UA}), timeout=30) as r:
+            if r.read().decode("ascii", "replace").strip() != key:
+                log("indexnow: el sitio aún no sirve la clave local (falta desplegar); no se avisa")
+                return
+        body = {"host": SITE.removeprefix("https://"), "key": key,
                 "keyLocation": f"{SITE}/indexnow.txt", "urlList": urls[:10_000]}
         req = urllib.request.Request(INDEXNOW, data=json.dumps(body).encode(), method="POST",
                                      headers={"Content-Type": "application/json; charset=utf-8", "User-Agent": UA})

@@ -12,13 +12,13 @@ Mantener el servidor ligado a `127.0.0.1`: esta API no convierte `http.server` e
 
 | GET | Respuesta |
 | --- | --- |
-| `/api/v1/products` | `items`, `total`, `page`, `page_size`, `pages`, `facets`, `overview` (`Catalog.overview`: tiendas chilenas con stock y precio confirmado más bajo de toda la lista, no solo de la página) |
-| `/api/v1/products/<id>` | `product`, `requested_id`, `canonical_id` |
+| `/api/v1/products` | `items`, `total`, `page`, `page_size`, `pages`, `facets`, `overview` (`Catalog.overview`: tiendas chilenas con stock y precio confirmado más bajo de toda la lista, no solo de la página). Con `oferta=1` y sin `orden`, ordena por mayor descuento (como en los eventos) |
+| `/api/v1/products/<id>` | `product`, `requested_id`, `canonical_id`. `product.history_low` (`{price, store, store_name, since_day, current}` o `null`): el precio más bajo con stock que vimos en una tienda chilena, sin anomalías ni precios por confirmar, solo con 14 días o más de historial; `current` = es el precio vigente y confirmado de esa tienda. `product.tracked_since`: día de la primera lectura en Chile. `product.gtin13`: EAN-13 para el JSON-LD, solo si sus tiendas publican un único código, ningún otro producto lo usa y no es un GTIN-14 de caja (`Product.gtin`); si no, `null` |
 | `/api/v1/products/<id>/history` | `stores`, `page`, `limit`, `requested_id`, `canonical_id` |
-| `/api/v1/site` | `home`, `brands`, `kinds` (tipos con stock por sección, `{name, count}`, el mismo número que `?tipo=`), `stores`, `events`, `live_event`, `legal`, `shipping_reviewed`, `operator_missing_fields` |
+| `/api/v1/site` | `home`, `brands` (`{slug, name, count, in_stock}`; `in_stock`: productos con stock con la regla de Explorar, lo que muestra su página por defecto), `kinds` (tipos con stock por sección, `{name, count}`, el mismo número que `?tipo=`), `stores`, `events`, `live_event`, `legal`, `shipping_reviewed`, `operator_missing_fields` |
 | `/api/v1/favorites?ids=<id>,<id>` | `items`, `resolutions`, `missing_ids` |
 | `/api/v1/suggestions?q=<texto>` | `query`, `items`, `sections` |
-| `/api/v1/sitemap` | `products`: `{id, lastmod}` de los productos que alguna tienda chilena aún lista (`Product.listed_in_chile`, con o sin stock y aunque esté sin conexión); `lastmod` es el día local de su último cambio de precio, stock o precio tachado |
+| `/api/v1/sitemap` | `products`: `{id, lastmod, segment}` de los productos que alguna tienda chilena aún lista (`Product.listed_in_chile`, con o sin stock y aunque esté sin conexión); `lastmod` es el día local de su último cambio de precio, stock o precio tachado; `segment` (`comparables`: 2+ tiendas chilenas con stock, `con-stock`: 1, `sin-stock`: 0) decide en qué archivo del sitemap va |
 
 Todas las respuestas incluyen `version: 1`. Las exitosas incluyen `catalog_last_update` (fecha conservadora del catálogo,
 no captura individual), `exchange_rate` con fecha y las condiciones de la estimación. Alias válidos devuelven 200 y el id

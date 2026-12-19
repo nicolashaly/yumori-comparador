@@ -1,0 +1,512 @@
+{
+ "slug": "black-friday-2026",
+ "event": {
+  "name": "Black Friday",
+  "start": "2026-11-27",
+  "end": "2026-11-30",
+  "opens": "2026-11-23"
+ },
+ "reference_days": 14,
+ "deal_pct": 10,
+ "kind_min": 30,
+ "after_day": "2026-12-09",
+ "generated": "2026-12-10T02:47:57+00:00",
+ "totals": {
+  "listings": 5529,
+  "discounted": 3466,
+  "discounted_pct": 63,
+  "median_drop": 30,
+  "products": 4377,
+  "stores": 17
+ },
+ "bands": [
+  {
+   "min": 10,
+   "max": 19,
+   "count": 1418
+  },
+  {
+   "min": 20,
+   "max": 29,
+   "count": 310
+  },
+  {
+   "min": 30,
+   "max": 39,
+   "count": 885
+  },
+  {
+   "min": 40,
+   "max": 49,
+   "count": 650
+  },
+  {
+   "min": 50,
+   "max": null,
+   "count": 203
+  }
+ ],
+ "after": {
+  "measured": 3466,
+  "igual-o-menos": 505,
+  "subio": 522,
+  "volvio": 2105,
+  "sin-stock": 334
+ },
+ "spread": {
+  "products": 796,
+  "median_pct": 19
+ },
+ "sections": {
+  "asiatica": {
+   "listings": 3272,
+   "discounted": 2194,
+   "discounted_pct": 67,
+   "median_drop": 20
+  },
+  "dermocosmetica": {
+   "listings": 2257,
+   "discounted": 1272,
+   "discounted_pct": 56,
+   "median_drop": 30
+  }
+ },
+ "kinds": {
+  "crema": {
+   "listings": 787,
+   "discounted": 534,
+   "discounted_pct": 68,
+   "median_drop": 25
+  },
+  "protector solar": {
+   "listings": 596,
+   "discounted": 376,
+   "discounted_pct": 63,
+   "median_drop": 30
+  },
+  "sérum": {
+   "listings": 544,
+   "discounted": 377,
+   "discounted_pct": 69,
+   "median_drop": 25
+  },
+  "producto para labios": {
+   "listings": 345,
+   "discounted": 244,
+   "discounted_pct": 71,
+   "median_drop": 30
+  },
+  "limpiador": {
+   "listings": 284,
+   "discounted": 185,
+   "discounted_pct": 65,
+   "median_drop": 30
+  },
+  "mascarilla": {
+   "listings": 232,
+   "discounted": 154,
+   "discounted_pct": 66,
+   "median_drop": 20
+  },
+  "producto para el cabello": {
+   "listings": 224,
+   "discounted": 138,
+   "discounted_pct": 62,
+   "median_drop": 30
+  },
+  "tónico": {
+   "listings": 207,
+   "discounted": 148,
+   "discounted_pct": 71,
+   "median_drop": 18
+  },
+  "producto para cuerpo o manos": {
+   "listings": 203,
+   "discounted": 125,
+   "discounted_pct": 62,
+   "median_drop": 30
+  },
+  "contorno de ojos": {
+   "listings": 157,
+   "discounted": 99,
+   "discounted_pct": 63,
+   "median_drop": 20
+  },
+  "base o cushion": {
+   "listings": 147,
+   "discounted": 115,
+   "discounted_pct": 78,
+   "median_drop": 30
+  },
+  "ampolla": {
+   "listings": 146,
+   "discounted": 109,
+   "discounted_pct": 75,
+   "median_drop": 20
+  },
+  "bálsamo": {
+   "listings": 83,
+   "discounted": 55,
+   "discounted_pct": 66,
+   "median_drop": 30
+  },
+  "aceite limpiador": {
+   "listings": 81,
+   "discounted": 62,
+   "discounted_pct": 77,
+   "median_drop": 20
+  },
+  "sombra o paleta": {
+   "listings": 70,
+   "discounted": 48,
+   "discounted_pct": 69,
+   "median_drop": 30
+  },
+  "accesorio": {
+   "listings": 69,
+   "discounted": 23,
+   "discounted_pct": 33,
+   "median_drop": 40
+  },
+  "esencia": {
+   "listings": 65,
+   "discounted": 47,
+   "discounted_pct": 72,
+   "median_drop": 17
+  },
+  "desmaquillante": {
+   "listings": 65,
+   "discounted": 35,
+   "discounted_pct": 54,
+   "median_drop": 30
+  },
+  "emulsión": {
+   "listings": 62,
+   "discounted": 46,
+   "discounted_pct": 74,
+   "median_drop": 30
+  },
+  "parches": {
+   "listings": 48,
+   "discounted": 35,
+   "discounted_pct": 73,
+   "median_drop": 20
+  },
+  "exfoliante": {
+   "listings": 39,
+   "discounted": 30,
+   "discounted_pct": 77,
+   "median_drop": 30
+  },
+  "bruma": {
+   "listings": 31,
+   "discounted": 19,
+   "discounted_pct": 61,
+   "median_drop": 30
+  }
+ },
+ "stores": [
+  {
+   "store": "arumi.cl",
+   "name": "Arumi",
+   "listings": 151,
+   "discounted": 23,
+   "discounted_pct": 15,
+   "median_drop": 14,
+   "read_days": [
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-29",
+    "2026-11-30"
+   ],
+   "last_before": "2026-10-21",
+   "before_gap": true
+  },
+  {
+   "store": "www.bombeauty.cl",
+   "name": "Bom Beauty",
+   "listings": 53,
+   "discounted": 3,
+   "discounted_pct": 6,
+   "median_drop": 20,
+   "read_days": [
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-29",
+    "2026-11-30"
+   ],
+   "last_before": "2026-11-22",
+   "before_gap": false
+  },
+  {
+   "store": "coreanachile.cl",
+   "name": "Coreana Chile",
+   "listings": 76,
+   "discounted": 36,
+   "discounted_pct": 47,
+   "median_drop": 40,
+   "read_days": [
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-29",
+    "2026-11-30"
+   ],
+   "last_before": "2026-10-21",
+   "before_gap": true
+  },
+  {
+   "store": "dbs.cl",
+   "name": "DBS Beauty Store",
+   "listings": 309,
+   "discounted": 188,
+   "discounted_pct": 61,
+   "median_drop": 30,
+   "read_days": [
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-29",
+    "2026-11-30"
+   ],
+   "last_before": "2026-11-22",
+   "before_gap": false
+  },
+  {
+   "store": "dermotienda.cl",
+   "name": "Dermotienda",
+   "listings": 832,
+   "discounted": 404,
+   "discounted_pct": 49,
+   "median_drop": 25,
+   "read_days": [
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-29",
+    "2026-11-30"
+   ],
+   "last_before": "2026-10-21",
+   "before_gap": true
+  },
+  {
+   "store": "www.ecofarmacias.cl",
+   "name": "EcoFarmacias",
+   "listings": 72,
+   "discounted": 1,
+   "discounted_pct": 1,
+   "median_drop": 19,
+   "read_days": [
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-29",
+    "2026-11-30"
+   ],
+   "last_before": "2026-11-22",
+   "before_gap": false
+  },
+  {
+   "store": "www.farmaciasahumada.cl",
+   "name": "Farmacias Ahumada",
+   "listings": 706,
+   "discounted": 524,
+   "discounted_pct": 74,
+   "median_drop": 30,
+   "read_days": [
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-29",
+    "2026-11-30"
+   ],
+   "last_before": "2026-11-22",
+   "before_gap": false
+  },
+  {
+   "store": "www.farmaloop.cl",
+   "name": "Farmaloop",
+   "listings": 83,
+   "discounted": 18,
+   "discounted_pct": 22,
+   "median_drop": 18,
+   "read_days": [
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-29",
+    "2026-11-30"
+   ],
+   "last_before": "2026-11-22",
+   "before_gap": false
+  },
+  {
+   "store": "www.koryobeauty.cl",
+   "name": "KoryoBeauty",
+   "listings": 37,
+   "discounted": 0,
+   "discounted_pct": 0,
+   "median_drop": null,
+   "read_days": [
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-29",
+    "2026-11-30"
+   ],
+   "last_before": "2026-11-22",
+   "before_gap": false
+  },
+  {
+   "store": "moonbow.cl",
+   "name": "Moonbow",
+   "listings": 43,
+   "discounted": 0,
+   "discounted_pct": 0,
+   "median_drop": null,
+   "read_days": [
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-29",
+    "2026-11-30"
+   ],
+   "last_before": "2026-10-21",
+   "before_gap": true
+  },
+  {
+   "store": "nooki.cl",
+   "name": "Nooki",
+   "listings": 117,
+   "discounted": 42,
+   "discounted_pct": 36,
+   "median_drop": 40,
+   "read_days": [
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-29",
+    "2026-11-30"
+   ],
+   "last_before": "2026-10-21",
+   "before_gap": true
+  },
+  {
+   "store": "www.novasalud.cl",
+   "name": "Novasalud",
+   "listings": 61,
+   "discounted": 40,
+   "discounted_pct": 66,
+   "median_drop": 33,
+   "read_days": [
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-29",
+    "2026-11-30"
+   ],
+   "last_before": "2026-11-22",
+   "before_gap": false
+  },
+  {
+   "store": "www.paris.cl",
+   "name": "Paris",
+   "listings": 546,
+   "discounted": 340,
+   "discounted_pct": 62,
+   "median_drop": 40,
+   "read_days": [
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-29",
+    "2026-11-30"
+   ],
+   "last_before": "2026-11-22",
+   "before_gap": false
+  },
+  {
+   "store": "rakuencosmeticacoreana.cl",
+   "name": "Rakuen",
+   "listings": 616,
+   "discounted": 499,
+   "discounted_pct": 81,
+   "median_drop": 12,
+   "read_days": [
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-29",
+    "2026-11-30"
+   ],
+   "last_before": "2026-10-21",
+   "before_gap": true
+  },
+  {
+   "store": "sokobox.cl",
+   "name": "Sokobox",
+   "listings": 1117,
+   "discounted": 879,
+   "discounted_pct": 79,
+   "median_drop": 30,
+   "read_days": [
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-29",
+    "2026-11-30"
+   ],
+   "last_before": "2026-10-21",
+   "before_gap": true
+  },
+  {
+   "store": "unniebeauty.cl",
+   "name": "Unnie Beauty",
+   "listings": 299,
+   "discounted": 84,
+   "discounted_pct": 28,
+   "median_drop": 14,
+   "read_days": [
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-29",
+    "2026-11-30"
+   ],
+   "last_before": "2026-11-22",
+   "before_gap": false
+  },
+  {
+   "store": "quecoreana.cl",
+   "name": "¡Qué Coreana!",
+   "listings": 411,
+   "discounted": 385,
+   "discounted_pct": 94,
+   "median_drop": 15,
+   "read_days": [
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-29",
+    "2026-11-30"
+   ],
+   "last_before": "2026-10-21",
+   "before_gap": true
+  }
+ ],
+ "missing_days": [
+  "2026-11-27",
+  "2026-11-28"
+ ]
+}

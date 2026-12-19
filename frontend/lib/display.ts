@@ -8,3 +8,5 @@ export function money(value: Money | null) {
   const amount = new Intl.NumberFormat('es-CL', { minimumFractionDigits: value.decimals, maximumFractionDigits: value.decimals }).format(value.amount / 10 ** value.decimals);
   return `${value.currency === 'USD' ? 'US$' : '$'}${amount}`;
 }
+// "2026-10-05" (día local que da la API) -> "5 oct 2026"; en UTC para que el día no se corra con la zona del servidor.
+export const day = (value: string) => new Intl.DateTimeFormat('es-CL', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`));

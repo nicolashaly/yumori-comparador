@@ -1,3 +1,4 @@
+import { cache } from 'react';
 export type Money = { amount: number; currency: 'CLP' | 'USD'; decimals: number };
 export type Metadata = { version: 1; catalog_last_update: string | null; exchange_rate: { usd_clp: number | null; date: string | null }; estimate_includes_vat: boolean; estimate_includes_shipping: boolean };
 export type Product = {
@@ -10,8 +11,10 @@ export type Product = {
 };
 export type Shipping = { desde: number | null; gratis: number | null; donde: string; nota?: string; fuente: string | null; reviewed: string };
 export type Offer = { store: string; store_name: string; url: string | null; price: Money; status: string; status_label: string; estimate?: Money | null; stale_since: string | null; missing_since: string | null; suspect_reason: string | null; shipping?: Shipping | null; rating?: number | null; reviews?: number | null; drop_percent?: number; reference_price?: Money | null; price_since_day?: string | null };
-export type Detail = Product & { primary_offer_store_ids: string[]; category: string; category_label: string; small_format: boolean; pack_size_warning: boolean; search_elsewhere: { name: string; url: string | null }[]; price_spread_warning: boolean; images: string[]; related: Product[]; shipping_reviewed: string; description: { text: string; skin: string[] } | null; description_disclaimer: string; domestic_offers: Offer[]; international_offers: Offer[]; card_offers: { store: string; store_name: string; card_name: string; price: Money; normal_price: Money; url: string | null }[]; contents: { name: string; size: string; product_id: string | null; product: Product | null }[]; includes: { product_id: string; quantity: number; pack_size: string | null; product: Product | null }[]; included_in: { product_id: string; quantity: number; product: Product | null }[] };
+export type HistoryLow = { price: Money; store: string; store_name: string; since_day: string; current: boolean };
+export type Detail = Product & { history_low: HistoryLow | null; tracked_since: string | null; gtin13: string | null; primary_offer_store_ids: string[]; category: string; category_label: string; small_format: boolean; pack_size_warning: boolean; search_elsewhere: { name: string; url: string | null }[]; price_spread_warning: boolean; images: string[]; related: Product[]; shipping_reviewed: string; description: { text: string; skin: string[] } | null; description_disclaimer: string; domestic_offers: Offer[]; international_offers: Offer[]; card_offers: { store: string; store_name: string; card_name: string; price: Money; normal_price: Money; url: string | null }[]; contents: { name: string; size: string; product_id: string | null; product: Product | null }[]; includes: { product_id: string; quantity: number; pack_size: string | null; product: Product | null }[]; included_in: { product_id: string; quantity: number; product: Product | null }[] };
 export type Brand = { slug: string; name: string; count: number };
+export type SiteBrand = Brand & { in_stock: number };  // productos con stock: lo que su página muestra por defecto
 export type Store = { domain: string; name: string; count: number; matched_in_chile?: number; stale_since: string | null; url: string | null; shipping: Shipping | null };
 export type ChileStore = Omit<Store, 'count' | 'matched_in_chile'> & { counts: Partial<Record<'asiatica' | 'dermocosmetica', number>> };
 export type Event = { slug: string; name: string; start: string; end: string; early?: string; theme: string };
@@ -20,7 +23,7 @@ export type LegalDocument = { title: string; updated: string; blocks: { tag: str
 export type SiteResponse = Metadata & {
   categories: { slug: string; name: string; count: number }[];
   home: { live_event_summary: { product_count: number; store_count: number } | null; product_count: number; store_count: number; section_counts: Record<string, number>; top_brands: Brand[]; spread: Product[]; drops: Product[]; deals: Product[]; deals_total: number; deal_days: number; deal_show_percent: number };
-  brands: { asiatica: Brand[]; dermocosmetica: Brand[] };
+  brands: { asiatica: SiteBrand[]; dermocosmetica: SiteBrand[] };
   kinds: { asiatica: { name: string; count: number }[]; dermocosmetica: { name: string; count: number }[] };
   stores: { asiatica: Store[]; dermocosmetica: Store[]; chile: ChileStore[]; international: Store[] };
   events: Event[]; live_event: Event | null; shipping_reviewed: string;
@@ -60,9 +63,12 @@ async function read<T>(path: string): Promise<T> {
   return data as T;
 }
 export const products = (query: Query) => read<Listing>(`products?${queryString(query)}`);
-export const product = (id: string) => read<ProductResponse>(`products/${encodeURIComponent(id)}`);
-export const sitemapProducts = () => read<Metadata & { products: { id: string; lastmod: string | null }[] }>('sitemap');
-export const site = () => read<SiteResponse>('site');
+export const product = cache((id: string) => read<ProductResponse>(`products/${encodeURIComponent(id)}`));
+export const sitemapProducts = () => read<Metadata & { products: { id: string; lastmod: string | null; segment: SitemapSegment }[] }>('sitemap');
+export type SitemapSegment = 'comparables' | 'con-stock' | 'sin-stock';
+// Una sola consulta por visita: layout, metadata y página la piden por separado (un listado la pedía 5 veces, ~65 ms cada una).
+// React.cache dura solo esa petición, así que nunca sirve un catálogo de otra visita.
+export const site = cache(() => read<SiteResponse>('site'));
 export const favorites = (ids: string[]) => read<FavoritesResponse>(`favorites?${queryString({ ids: ids.join(',') })}`);
 export const suggestions = (q: string) => read<SuggestionsResponse>(`suggestions?${queryString({ q })}`);
 export const history = (id: string, page: number) => read<HistoryResponse>(`products/${encodeURIComponent(id)}/history?pagina=${page}&limite=1000`);

@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS price(
   listing_id INTEGER NOT NULL REFERENCES listing(id), ts TEXT NOT NULL,
   price INTEGER, compare_at INTEGER, available INTEGER);
 CREATE INDEX IF NOT EXISTS price_listing ON price(listing_id, ts);
-CREATE TABLE IF NOT EXISTS fx(date TEXT PRIMARY KEY, usd_clp REAL NOT NULL);  -- dólar observado (mindicador.cl)
+CREATE TABLE IF NOT EXISTS fx(date TEXT PRIMARY KEY, usd_clp REAL NOT NULL);  -- dólar observado (mindicador.cl o la CMF)
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- scraped:<tienda> = cuándo se leyó por última vez con éxito
 CREATE TABLE IF NOT EXISTS scrape_run(  -- una fila por tienda en cada corrida: qué pasó, cuánto tardó y cuántos productos (ver scrape.py --estado)
   run TEXT NOT NULL, store TEXT NOT NULL, started TEXT NOT NULL, seconds REAL, status TEXT NOT NULL,
@@ -83,6 +83,11 @@ def connect(path):
     for col, typ in ("image", "TEXT"), ("rating", "REAL"), ("reviews", "INTEGER"), ("currency", "TEXT NOT NULL DEFAULT 'CLP'"), ("description", "TEXT"), ("images", "TEXT"), ("last_seen", "TEXT"), ("gtin", "TEXT"), ("pid", "TEXT"), ("card_price", "INTEGER"), ("card_name", "TEXT"):  # bases creadas antes de estas columnas
         if col not in cols:
             db.execute(f"ALTER TABLE listing ADD COLUMN {col} {typ}")
+    # Vierose dejó WooCommerce el 12-dic-2026 y su sitio nuevo no publica el id numérico: el ext_id pasa a ser la URL de la ficha, que se
+    # mantuvo, para que cada listing conserve su historial (scrapers/vierose.py). Las URL no se repiten; tras la primera vez no cambia nada.
+    if "url" in cols:  # las bases de prueba más antiguas no la tienen
+        db.execute("UPDATE listing SET ext_id = url WHERE store = 'vierosecosmetics.cl' AND ext_id NOT LIKE 'https://%' AND url LIKE 'https://%'")
+        db.commit()
     return db
 
 
@@ -190,3 +195,9 @@ def done_today(db):
     varias veces al día; solo cuenta una corrida completa, así que una que se cortó (PC apagado) se repite al volver a prenderlo."""
     row = db.execute("SELECT value FROM meta WHERE key = 'run:done'").fetchone()
     return bool(row) and datetime.fromisoformat(row[0]).astimezone().date() == datetime.now().astimezone().date()
+
+
+def read_any(db, run):
+    """True si alguna tienda trajo productos en la corrida `run`. Una corrida sin red (el PC recién despierta) falla en todas:
+    no debe contar como completa, porque marcaría todas las tiendas "sin conexión" y `--diario` no la repetiría ese día."""
+    return db.execute("SELECT 1 FROM scrape_run WHERE run = ? AND items > 0 LIMIT 1", (run,)).fetchone() is not None

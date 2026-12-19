@@ -68,7 +68,7 @@ export default function DealsCarousel({ children, total, items, percent, days }:
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
       <div className="deals-head">
         <h2>Ofertas detectadas</h2>
-        <a className="link deals-all" href="/explorar?oferta=1&orden=descuento">
+        <a className="link deals-all" href="/ofertas">
           Ver las {new Intl.NumberFormat('es-CL').format(total)} ofertas
         </a>
         {controls && (

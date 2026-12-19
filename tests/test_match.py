@@ -5,7 +5,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # módulos de l
 
 from match import key_of
 
-BRANDS = {("cosrx",), ("beauty", "of", "joseon")}
+BRANDS = {("cosrx",), ("beauty", "of", "joseon"), ("round", "lab"), ("skin1004",)}
 
 
 def k(vendor, title):
@@ -20,6 +20,17 @@ def test_same_product_different_names():
     s1 = k("Beauty of Joseon", "Beauty of Joseon Protector Solar Relief Sun Rice + Probiotics FPS 50 50ml")
     s2 = k("Rakuen", "Beauty Of Joseon Relief Sun: Rice + Probiotics (SPF50+ PA++++) 50ml")
     assert s1 == s2
+    # "Sun Screen" y "Sunscreen": la misma palabra escrita de dos formas (Round Lab Birch Juice, 2026-12-19)
+    r1 = k("Round Lab", "ROUND LAB Birch Juice Moisturizing Sun Screen 50ml")
+    assert r1 == k("Round Lab", "Round Lab Birch Juice Moisturizing Sunscreen 50ml") == k("Round Lab", "Birch Juice Moisturizing Sun-Screen 50ml")
+    assert r1 != k("Round Lab", "Birch Juice Moisturizing Sun Cream 50ml")  # otra palabra: lo decide la unión por nombre, no la clave
+    # compuestos juntos o separados, y "pads" en plural (2026-12-19)
+    assert k("Isdin", "Shampoo Anti-Caspa Seca Nutradeica 200 ml") == k("Isdin", "Shampoo Nutradeica Anticaspa Seca 200 mL")
+    assert k("Cosrx", "Airy-Light Invisible Sunstick SPF50+") == k("Cosrx", "Airy-Light Invisible Sun Stick SPF 50")
+    assert k("Numbuzin", "No 1 Centella Re Leaf Green Toner Pad 70 Pads") == k("Numbuzin", "No. 1 Centella Re-Leaf Green Toner Pad 70")
+    assert k("Celimax", "TXA Body Clarifying Pad 50pads") == k("Celimax", "Txa Body Clarifying Pad 50 Pads")  # conteo junto o separado
+    moonbow = k("moonbow", "Skin 1004 Madagascar Centella Probio-Cica Enrich Cream 50ml")  # vendor = tienda: la marca sale del título
+    assert moonbow == k("SKIN1004", "Madagascar Centella Probio-cica Enrich Cream 50mL") and moonbow[0] == ("skin1004",)
 
 
 def test_different_products_stay_apart():

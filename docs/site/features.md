@@ -41,6 +41,7 @@ Se levanta con `python server.py` (http://127.0.0.1:8000). El servidor no recarg
   - precios por tienda, stock e historial (sin precios repetidos seguidos);
   - galería de hasta 4 imágenes, priorizando las de la tienda más barata;
   - la sección "Desde el extranjero".
+  - bajo el precio destacado, el precio más bajo con stock que vimos en una tienda chilena y desde cuándo seguimos el producto (ver [SEO](../seo/strategy.md), "Mínimo histórico en la ficha").
 - **Empate en el precio más bajo:** dice "Mismo precio en N tiendas", con un botón por tienda en orden alfabético.
 - **Diferencia de más de 40% entre tiendas:** aviso para confirmar que sea el mismo tamaño y versión.
 - **Descripción propia** (`describe.py`):
@@ -92,6 +93,7 @@ Sección aparte para marcas no asiáticas que se venden mucho en farmacias chile
 
 ## Ofertas detectadas (2026-10-03)
 Ver [ADR-006](../decisions/ADR-006-ofertas-contra-historial-propio.md).
+- **`/ofertas` (2026-12-10):** el listado de las bajas reales con su propia dirección, indexable. Belleza asiática, sin packs y por mayor descuento si no se elige otro orden (lo pone la API con `oferta=1`). El selector de orden muestra "Mayor descuento" en ofertas y eventos.
 - **Franja de ofertas en el inicio (desde el 2026-10-04, pedido del usuario; antes era una diapositiva por tienda):** 24 tarjetas de productos (`Catalog.deal_picks`) cuyo mejor precio bajó al menos `DEAL_SHOW` (20%), con stock y sin packs.
   - **Sin favoritismo:** se agrupan por la tienda que tiene ese precio y se intercalan en orden alfabético (una por tienda por vuelta), así Sokobox con cientos de rebajas no tapa a las demás. A lo más 2 por marca y sin otras versiones del mismo producto (`same_line`).
   - **Rota cada hora:** el orden dentro de cada tienda sale de un sorteo con la hora como semilla (mismo resultado durante toda esa hora).
@@ -118,6 +120,12 @@ Ver [ADR-006](../decisions/ADR-006-ofertas-contra-historial-propio.md).
 - **Solo mientras dura el evento** (`catalog.live_event`): su logo va **primero en el menú, a la izquierda de Categorías**, más grande y también en celular. El inicio muestra un aviso con el total de productos y tiendas (si ya hay rebajas), y la página entra al sitemap. Antes y después la página existe, pero no se promueve.
 - **Logos propios** (`server.event_logo`): Cyber con un rayo y degradado rosa a lavanda; Black Friday en una pastilla negra con una etiqueta dorada; CyberDay también con el rayo (preferencia del usuario), pero con degradado lavanda a verde salvia. **No se usan los logos oficiales:** son marcas registradas (el de CyberDay, de la Cámara de Comercio de Santiago) y darían a entender que Yumori participa oficialmente.
 - Depende de que el scraping corra durante el evento: hoy corre una vez al día, al iniciar sesión en el PC.
+
+## Informes de eventos (2026-12-09, pedido del usuario)
+- **`/informes/black-friday-2026`:** cuánto bajaron de verdad los precios en Black Friday, con cifras agregadas (totales, por tipo, por sección y por tienda en orden alfabético) y nunca el precio de cada producto en cada tienda. Va en el pie, en `paginas.xml` y en `/black-friday`.
+- **Congelado:** `python report.py black-friday 2026 2026-12-09` (evento, año y día "después") escribe `frontend/content/informes/<slug>.json`, y `lib/reports.ts` lo publica. Las cifras de un informe publicado no cambian aunque cambie el matching. Para otro evento: correr `report.py` y sumar su JSON a `REPORTS`.
+- **Metodología** (`report.event_report`): solo cuenta lo que vimos los días en que se leyó cada tienda (`scrape_run`, sin errores), con stock y sin errores de carga (`db.anomaly`). "Antes": el máximo de los 14 días previos al inicio con previa (ADR-006); sin lecturas en esa ventana, el último precio visto, y la página dice de qué día es. Una publicación (producto en una tienda, una por tienda como en `Product.offers`) bajó si su mínimo del evento es al menos `DEAL_PCT` menor.
+- **Black Friday 2026, decisión del usuario:** se incluyen todas las tiendas aunque 8 (Sokobox, Rakuen, ¡Qué Coreana!, Arumi, Moonbow, Nooki, Coreana Chile y Dermotienda) no se leyeron entre el 21-oct y el 24-nov, y ninguna el 27 ni el 28-nov; la página lo dice en "Limitaciones". Resultado: 5.529 publicaciones en 17 tiendas, 63% bajó al menos 10%, mediana 30%, y el 61% de las rebajadas había vuelto a su precio de antes el 9-dic.
 
 ## Despacho por tienda (2026-10-04, pedido del usuario)
 - **`shipping.py`:** por tienda chilena, el despacho más barato publicado (`desde`), el mínimo para envío gratis (`gratis`), su alcance (`donde`), una nota y la página de donde se leyó. Revisado a mano en el sitio de cada tienda (`REVIEWED`).
