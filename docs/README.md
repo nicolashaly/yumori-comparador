@@ -10,6 +10,7 @@
 ## Datos
 - [Esquema de la base](database/schema.md): tablas, claves de `meta` y migraciones.
 - [Matching y packs](database/matching.md): cómo se agrupan listings de distintas tiendas en un producto, packs y sus límites.
+- [Matching asistido por LLM](database/llm-matching.md): cuarto criterio con Claude; configuración, estados de `llm_decision`, revisión manual y operación.
 
 ## Scraping
 - [Arquitectura del scraping](scraping/architecture.md): adaptadores, reglas, bloqueos y estados "sin conexión" o "no aparece".
@@ -37,3 +38,4 @@
 - [ADR-009](decisions/ADR-009-frontend-nextjs.md): Next.js en `frontend/` como capa de presentación; Python sigue dueño de las reglas y sin dependencias.
 - [ADR-010](decisions/ADR-010-web-bot-auth.md): firmar las peticiones a Shopify con Web Bot Auth (Ed25519 en Python puro). Aceptada (2026-11-24), solo para Shopify.
 - [ADR-011](decisions/ADR-011-urls-limpias-de-listados.md): URL limpias para marcas, tipos y categorías (`/marcas/cosrx`, `/tipos/serum`) con 308 desde `?marca=`; los productos siguen en `/p/<id>`. Aceptada (2026-12-06).
+- [ADR-012](decisions/ADR-012-matching-asistido-por-llm.md): emparejamiento asistido por un LLM (Claude); dependencias aisladas en `llm_match/`, modo sombra por defecto. Aceptada (2026-12-14).

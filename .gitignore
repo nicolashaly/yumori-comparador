@@ -10,3 +10,7 @@ frontend/.npm-cache/
 # Obsidian: estado local del workspace
 .obsidian/workspace*.json
 .obsidian/cache
+!.env.example
+.venv/
+.pytest_cache/
+eval/*_resultados.csv

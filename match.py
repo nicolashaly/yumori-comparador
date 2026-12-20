@@ -2,6 +2,7 @@
 
 Uso: python match.py [texto ...]   (filtra por palabras del nombre; sin texto: mayor diferencia de precio)
 """
+import hashlib
 import re
 import sqlite3
 import statistics
@@ -9,7 +10,7 @@ import sys
 import unicodedata
 from collections import Counter, defaultdict
 
-from db import DB, RETIRED
+from db import DB, RETIRED, llm_pairs
 
 # vendors que en realidad son el nombre de la tienda, no una marca
 NOT_BRANDS = {"sokobox", "rakuen", "rakuencosmeticacoreana", "arumi", "quecoreana", "kosmeticos", "nookichile", "dermotiendachile"}
@@ -103,8 +104,8 @@ def load(db, gtin=True):
     return load_ex(db, gtin)[0]
 
 
-def load_ex(db, gtin=True, preserve_spf=True):
-    """-> (grupos, info). `info`: `origin` {listing_id: clave de texto, antes de unir por GTIN}, `gtin` {clave ganadora: [claves absorbidas]}
+def load_ex(db, gtin=True, preserve_spf=True, llm=True):
+    """-> (grupos, info). `llm=False`: sin los pares aprobados del LLM (la línea base de eval/evaluate.py). `info`: `origin` {listing_id: clave de texto, antes de unir por GTIN}, `gtin` {clave ganadora: [claves absorbidas]}
     y `stats` (uniones hechas y bloqueadas por cada salvaguarda)."""
     rows = db.execute("""
         SELECT l.id, l.store, l.title, l.variant, l.vendor, l.url, p.price, p.compare_at, p.available,
@@ -144,10 +145,11 @@ def load_ex(db, gtin=True, preserve_spf=True):
                 groups[cands[0]] += groups.pop(k)
     origin = {r[0]: k for k, rs in groups.items() for r in rs}
     if not gtin:
-        return groups, {"origin": origin, "gtin": {}, "similar": {}, "stats": Counter()}
+        return groups, {"origin": origin, "gtin": {}, "similar": {}, "llm": {}, "stats": Counter()}
     groups, merged, stats = merge_gtin(groups)
     groups, similar, stats2 = merge_similar(groups, pesos)
-    return groups, {"origin": origin, "gtin": merged, "similar": similar, "stats": stats + stats2}
+    groups, by_llm, stats3 = merge_llm(groups, origin, llm_pairs(db) if llm else [])
+    return groups, {"origin": origin, "gtin": merged, "similar": similar, "llm": by_llm, "stats": stats + stats2 + stats3}
 
 
 def sortkey(k):
@@ -162,6 +164,7 @@ def merge_gtin(groups):
     - pack: un pack con un producto suelto;
     - miniatura: una miniatura con el tamaño normal;
     - tamaño: tamaños declarados distintos y no vacíos (un código compartido entre tamaños es un error de la tienda);
+    - variante: opciones distintas de una familia de EXCLUSIVE (peri y post, día y noche);
     - código repetido: una misma tienda usa el código en 2 o más productos de texto distintos, así que no identifica nada (se ignora entero).
     Nunca separa lo que el texto ya unió. La clave del grupo unido es la del grupo con más listings (a igualdad, la menor en orden):
     así el id no depende del orden de carga y, en el caso típico, el grupo grande conserva su id.
@@ -169,7 +172,7 @@ def merge_gtin(groups):
     keys = sorted(groups, key=sortkey)
     parent = {k: k for k in keys}
     props = {k: ({any(is_pack(f"{r[2]} {r[3] or ''}") for r in groups[k])}, {k[3]}, {k[2]} - {()},
-                 {t for t in k[1] if re.fullmatch(r"spf\d+", t)}) for k in keys}
+                 {t for t in k[1] if re.fullmatch(r"spf\d+", t)}, variants_of([k])) for k in keys}
 
     def find(k):
         while parent[k] != k:
@@ -195,18 +198,19 @@ def merge_gtin(groups):
             if a == b or (ks[0], k) in seen:
                 continue
             seen.add((ks[0], k))
-            (pa, ma, sa, fa), (pb, mb, sb, fb) = props[a], props[b]
-            why = "pack" if pa != pb else "miniatura" if ma != mb else "tamaño" if len(sa | sb) > 1 else "spf" if len(fa | fb) > 1 else None
+            (pa, ma, sa, fa, va), (pb, mb, sb, fb, vb) = props[a], props[b]
+            why = ("pack" if pa != pb else "miniatura" if ma != mb else "tamaño" if len(sa | sb) > 1 else "spf" if len(fa | fb) > 1
+                   else "variante" if variant_clash(va, vb) else None)
             if why:
                 blocked[frozenset((ks[0], k))] = why
                 continue
             parent[b] = a
-            props[a] = (pa | pb, ma | mb, sa | sb, fa | fb)
+            props[a] = (pa | pb, ma | mb, sa | sb, fa | fb, tuple(x | y for x, y in zip(va, vb)))
     comps = defaultdict(list)
     for k in keys:
         comps[find(k)].append(k)
     out, merged = {}, {}
-    stats = Counter(bloqueada_pack=0, bloqueada_miniatura=0, bloqueada_tamaño=0, bloqueada_codigo_repetido=len(repeated))
+    stats = Counter(bloqueada_pack=0, bloqueada_miniatura=0, bloqueada_tamaño=0, bloqueada_variante=0, bloqueada_codigo_repetido=len(repeated))
     for why in blocked.values():
         stats[f"bloqueada_{why}"] += 1
     win = {}
@@ -297,6 +301,72 @@ def merge_similar(groups, pesos):
                 where[k] = w
         where[l] = w
         stats["similar_uniones"] += 1
+    return out, merged, stats
+
+
+def key_id(k):
+    """Id de una clave de texto: el mismo hash que catalog.pid_of, así `llm_decision.key_a` es el id del producto agrupado solo por texto."""
+    return hashlib.sha1(repr((k[0], sorted(k[1]), k[2], k[3])).encode()).hexdigest()[:10]
+
+
+def spf_of(rows):
+    """-> (menciona filtro solar, intensidades declaradas). Dos grupos con distinta respuesta no son el mismo producto."""
+    texts = [words(f"{r[2]} {r[3] or ''}") for r in rows]
+    return any(SPF.search(t) for t in texts), frozenset(n for t in texts for n in re.findall(r"\b(?:spf|fps)\s*(\d+)", t))
+
+
+# variantes que se excluyen: un código o un par del LLM entre dos de ellas es un error de la tienda (Ecofarmacias publicaba Neovadiol Post-Menopausia
+# con el EAN de la Peri-Menopausia). Cada opción va con sus sinónimos.
+EXCLUSIVE = ((("pre",), ("peri",), ("post",)), (("dia", "day"), ("noche", "night")))
+
+
+def variants_of(keys):
+    """-> por familia de EXCLUSIVE, las opciones que nombran las claves de texto `keys`."""
+    return tuple(frozenset(i for i, syn in enumerate(fam) for k in keys if k[1] & set(syn)) for fam in EXCLUSIVE)
+
+
+def variant_clash(va, vb):
+    """Dos grupos que nombran opciones distintas de una misma familia (peri y post, día y noche) no son el mismo producto."""
+    return any(a and b and a != b for a, b in zip(va, vb))
+
+
+def merge_llm(groups, origin, pairs):
+    """Cuarto criterio (ADR-012): une los grupos de un par de claves de texto que el LLM o la revisión manual aprobaron (`pairs`, de
+    db.llm_pairs). El LLM solo propone: aquí se vuelven a exigir las salvaguardas de siempre, y cada bloqueo se cuenta en `stats`:
+    misma tienda, pack, miniatura, tamaños declarados distintos, filtro solar distinto y variante distinta (EXCLUSIVE). Un par cuyos listings ya no están (`llm_sin_grupo`)
+    se ignora. Es transitivo (A-B y B-C dejan un grupo) porque cada unión vuelve a comprobar la misma tienda sobre lo ya acumulado.
+    La clave del unido es la del grupo con más listings (como en merge_gtin). -> (grupos, {clave ganadora: [claves absorbidas]}, stats)"""
+    stats = Counter(llm_uniones=0, llm_sin_grupo=0, llm_misma_tienda=0, llm_pack=0, llm_miniatura=0, llm_tamano=0, llm_spf=0, llm_variante=0)
+    out, merged = dict(groups), {}
+    where = {key_id(origin[r[0]]): k for k, rows in groups.items() for r in rows}  # clave de texto -> grupo que la contiene hoy
+    for a, b in pairs:
+        ga, gb = where.get(a), where.get(b)
+        if ga is None or gb is None:
+            stats["llm_sin_grupo"] += 1
+            continue
+        if ga == gb:
+            continue
+        ra, rb = out[ga], out[gb]
+        if {r[1] for r in ra} & {r[1] for r in rb}:
+            stats["llm_misma_tienda"] += 1
+        elif any(is_pack(f"{r[2]} {r[3] or ''}") for r in ra) != any(is_pack(f"{r[2]} {r[3] or ''}") for r in rb):
+            stats["llm_pack"] += 1
+        elif ga[3] != gb[3]:
+            stats["llm_miniatura"] += 1
+        elif ga[2] and gb[2] and ga[2] != gb[2]:
+            stats["llm_tamano"] += 1
+        elif spf_of(ra) != spf_of(rb):
+            stats["llm_spf"] += 1
+        elif variant_clash(variants_of([origin[r[0]] for r in ra]), variants_of([origin[r[0]] for r in rb])):
+            stats["llm_variante"] += 1
+        else:
+            w, l = (ga, gb) if (-len(ra), sortkey(ga)) < (-len(rb), sortkey(gb)) else (gb, ga)
+            out[w] = out[w] + out.pop(l)
+            merged[w] = merged.pop(l, []) + merged.get(w, []) + [l]
+            for t, g in where.items():
+                if g == l:
+                    where[t] = w
+            stats["llm_uniones"] += 1
     return out, merged, stats
 
 

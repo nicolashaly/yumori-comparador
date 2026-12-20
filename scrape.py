@@ -153,5 +153,10 @@ if __name__ == "__main__":
     elif not sys.argv[1:]:  # corrida completa terminada: una tienda que no se pudo leer en ella queda "sin conexión" (ver Catalog.stale)
         db.execute("INSERT OR REPLACE INTO meta VALUES('run:done', ?)", (started,))
         db.commit()
-        publish_db.publish()  # no hace nada sin data/publish.json y nunca lanza
+        try:  # matching asistido por LLM (ADR-012): sin API key o sin requirements-llm.txt solo anota que se omite; nunca detiene la corrida
+            import llm_match
+            llm_match.run(db)
+        except Exception as e:
+            log(f"llm_match: ERROR {e}")
+        publish_db.publish()  # no hace nada sin data/publish.json y nunca lanza; va después del LLM para que sus decisiones viajen en la misma subida
     log("scrape: fin")

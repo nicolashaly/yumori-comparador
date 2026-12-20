@@ -146,6 +146,7 @@ export default async function ProductPage({ params, searchParams }: {
         {p.history_low && <p className="muted small" data-history-low="">Precio más bajo que vimos: <strong><Price value={p.history_low.price} /></strong> en {p.history_low.store_name}, {p.history_low.current ? 'vigente hoy' : <>el <time dateTime={p.history_low.since_day}>{day(p.history_low.since_day)}</time></>}{p.tracked_since && <> · lo seguimos desde el <time dateTime={p.tracked_since}>{day(p.tracked_since)}</time></>}.</p>}
         {p.rating && <p className="muted small">Valoración: {p.rating.value} · {p.rating.reviews} reseñas en {p.rating.store}</p>}
         {p.price_spread_warning && <p className="warn small" role="note">La diferencia entre tiendas es grande: confirma que sea el mismo tamaño y versión antes de comprar.</p>}
+        {p.matched_by === 'llm' && <p className="muted small" role="note">Agrupamos estas tiendas con ayuda de IA: revisa que sea la misma versión y tamaño antes de comprar.</p>}
         <div className="actions">
           {primaryOffers.map(offer => safeUrl(offer.url) && <a className="btn btn-primary btn-lg" key={offer.store} href={storeUrl(safeUrl(offer.url)!)} data-store={offer.store} data-best="1" title={offer.status !== 'available' ? offer.status_label : undefined} target="_blank" rel="noopener nofollow sponsored">Ver en {offer.store_name}<span className="sr-only"> (se abre en otra pestaña){offer.status !== 'available' ? ` · ${offer.status_label}` : ''}</span></a>)}
           <FavoriteButton id={p.id} name={p.name} />

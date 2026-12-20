@@ -118,7 +118,9 @@ def test_gtin_joins_groups_the_text_keeps_apart():
 def test_gtin_never_joins_a_pack_a_mini_or_another_size():
     from match import load_ex
     for a, b, why in [("Anua Toner 250ml", "Anua Toner Set 250ml", "pack"), ("Anua Toner 250ml", "Anua Toner Mini 250ml", "miniatura"),
-                      ("Anua Toner 250ml", "Anua Toner Calming 500ml", "tamaño")]:
+                      ("Anua Toner 250ml", "Anua Toner Calming 500ml", "tamaño"),
+                      ("Vichy Neovadiol Peri-Menopausia Día 50ml", "Vichy Neovadiol Post-Menopausia Día 50 ml", "variante"),
+                      ("Vichy Liftactiv Supreme Crema Día 50ml", "Vichy Liftactiv Supreme Night Cream 50ml", "variante")]:
         groups, info = load_ex(_gtin_db(("a.cl", a, G1), ("b.cl", b, G1)))
         assert len(groups) == 2 and info["stats"]["uniones"] == 0 and info["stats"][f"bloqueada_{why}"] == 1, (why, dict(info["stats"]))
 

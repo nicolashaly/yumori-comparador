@@ -1,6 +1,6 @@
 # Matching y packs
 
-El matching (`match.py`) agrupa listings de distintas tiendas en un mismo producto. Es la parte difícil del proyecto: entre tiendas coinciden solo ~22 SKUs, así que el criterio principal es el texto, el código de barras (GTIN) es el segundo, donde las tiendas lo publican, y el tercero es la unión por nombre parecido. Ver [ADR-002](../decisions/ADR-002-matching-por-texto.md).
+El matching (`match.py`) agrupa listings de distintas tiendas en un mismo producto. Es la parte difícil del proyecto: entre tiendas coinciden solo ~22 SKUs, así que el criterio principal es el texto, el código de barras (GTIN) es el segundo, donde las tiendas lo publican, el tercero es la unión por nombre parecido y el cuarto, los pares aprobados por un LLM ([matching asistido por LLM](llm-matching.md), modo sombra por defecto). Ver [ADR-002](../decisions/ADR-002-matching-por-texto.md).
 
 ## Clave de producto
 `key_of` arma la clave con (marca, palabras normalizadas sin ruido, tamaños, es_miniatura).
@@ -26,6 +26,7 @@ Después del texto, `match.merge_gtin` une los grupos que comparten un GTIN (`li
   - **pack:** un pack con un producto suelto no se une;
   - **miniatura:** una miniatura con el tamaño normal (`es_miniatura` distinto) no se une;
   - **tamaño:** tamaños declarados distintos y no vacíos no se unen (un código compartido entre tamaños es un error de la tienda). Si un lado no declara tamaño sí se une;
+  - **variante** (desde el 2026-12-20): opciones distintas de una familia de `EXCLUSIVE` (pre, peri o post; día o noche, con sus sinónimos en inglés) no se unen. Caso real: Ecofarmacias publicaba Neovadiol Post-Menopausia Día con el EAN de la Peri-Menopausia (3337875774123; la Post es 3337875774031) y el GTIN la unía al grupo de la Peri. Medido en la base real: bloquea solo esa unión; ningún id desaparece y la ficha de Ecofarmacias queda aparte con id nuevo. `merge_llm` exige lo mismo (`llm_variante`);
   - **código repetido:** si una misma tienda pone el código en 2 o más grupos de texto distintos, el código no identifica nada y se ignora entero. Caso real: Unnie usa un mismo código para dos bálsamos Banila Co distintos (Pore Clarifying y Revitalizing) y para tres productos Boncept.
 - **Medido el 2026-10-04** (base real, ¡Qué Coreana! y Unnie con GTIN): 10.329 productos antes y 10.270 después. Productos en 2 o más tiendas: 740 antes y 763 después. 59 uniones; bloqueadas: 5 por tamaño, 3 por código repetido, 3 por miniatura y 1 por pack. 65 listings cambiaron de id (59 ids). Revisión a mano de 11 uniones: todas el mismo producto y tamaño. Las 59 tienen alias.
 - **Límite:** un par con el mismo número en `g` y en `ml` ("60g" contra "60ml") queda bloqueado por la regla de tamaño, aunque comparta código (3 casos hoy: Some By Mi Miracle Cream, COSRX Snail 92 y Centella Blemish Cream). No se relajó, porque no se puede confirmar sin adivinar.

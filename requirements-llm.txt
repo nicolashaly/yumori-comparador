@@ -1,0 +1,5 @@
+# Solo para el matching asistido por LLM (llm_match/, ADR-012). El resto de Yumori no necesita nada de esto.
+# Instalar en un entorno aparte:  python -m venv .venv  y  .venv/Scripts/python -m pip install -r requirements-llm.txt
+anthropic>=2.21,<3
+pydantic>=2.14,<3
+pytest>=9.2,<10

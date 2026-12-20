@@ -15,3 +15,5 @@ __pycache__
 *.db
 *.db-*
 *.log
+.venv
+llm_match

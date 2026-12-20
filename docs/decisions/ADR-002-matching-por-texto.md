@@ -26,3 +26,15 @@
 - Los favoritos y enlaces guardados se resuelven con `Catalog.resolve`: el sitio debe usarlo (redirección de `/producto/<id viejo>` y favoritos).
 - El catálogo escribe en la base al armarse (una transacción corta de alias).
 - Cuando lleguen más tiendas con GTIN conviene volver a medir.
+
+## Enmienda (2026-12-14): un LLM como cuarto criterio, solo con pares aprobados
+**Contexto:** después del texto, el GTIN y el nombre parecido, quedan productos iguales escritos de forma distinta que las reglas no pueden unir sin arriesgar uniones falsas.
+
+**Decisión:**
+- `match.merge_llm` une grupos solo si un par está aprobado en `llm_decision` (por umbral de confianza o por revisión manual). Ver [ADR-012](ADR-012-matching-asistido-por-llm.md).
+- Sigue sin haber fuzzy matching automático en las reglas: el LLM propone, y la unión pasa por las salvaguardas de siempre (misma tienda, pack, miniatura, tamaños declarados distintos y filtro solar). Solo une, nunca separa.
+- `Product.matched_by = "llm"`.
+
+**Consecuencias:**
+- Sin pares aprobados, el agrupamiento y los ids no cambian (modo `shadow`, el de por defecto).
+- Los ids que cambian quedan con alias, como en la enmienda del GTIN.

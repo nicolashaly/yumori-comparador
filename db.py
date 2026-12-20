@@ -47,7 +47,22 @@ CREATE TABLE IF NOT EXISTS brand_text(  -- descripciones de los sitios oficiales
   PRIMARY KEY(source, ext_id));
 CREATE TABLE IF NOT EXISTS product_alias(  -- id de producto que ya no existe -> el que lo reemplaza (ver sync_aliases y Catalog.resolve)
   old_id TEXT PRIMARY KEY, new_id TEXT NOT NULL, ts TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS llm_decision(  -- una consulta al LLM por producto nuevo de una sola tienda (llm_match/, ADR-012)
+  id INTEGER PRIMARY KEY, ts TEXT NOT NULL, mode TEXT NOT NULL,  -- shadow | apply
+  key_a TEXT NOT NULL, listing_a INTEGER, title_a TEXT,  -- key_*: match.key_id de la clave de texto (= id del producto por texto)
+  candidates TEXT NOT NULL,  -- JSON: [{n, key, listing_id, store, title, price}], n = posición que ve el LLM
+  response TEXT, valid INTEGER NOT NULL, error TEXT,  -- respuesta cruda; valid = pasó la validación de Pydantic
+  same INTEGER, key_b TEXT, confidence REAL, reason TEXT,
+  model TEXT, calls INTEGER NOT NULL DEFAULT 1, input_tokens INTEGER, output_tokens INTEGER, latency_ms INTEGER, cost_usd REAL,
+  status TEXT NOT NULL,  -- error | no | sombra | aplicada | revision | aprobada | rechazada (solo aplicada y aprobada unen: match.merge_llm)
+  reviewed_at TEXT);
+CREATE INDEX IF NOT EXISTS llm_decision_ts ON llm_decision(ts);
+CREATE TABLE IF NOT EXISTS llm_pair(  -- caché: pares de claves de texto ya juzgados (a < b), para no volver a consultarlos
+  a TEXT NOT NULL, b TEXT NOT NULL, decision_id INTEGER NOT NULL REFERENCES llm_decision(id), PRIMARY KEY(a, b));
+CREATE VIEW IF NOT EXISTS llm_review AS  -- revisión manual: el LLM dice "mismo producto" con confianza bajo el umbral
+  SELECT id, ts, title_a, key_a, key_b, confidence, reason, candidates FROM llm_decision WHERE status = 'revision';
 """
+LLM_APPROVED = ("aplicada", "aprobada")
 
 # Reglas de anomalías de precio, en un solo lugar: las usan save() (para contarlas y anotarlas en el registro) y catalog.py (una
 # oferta con precio anómalo no cuenta como mejor precio ni como oferta y se muestra "por confirmar"). Casos reales: Vierose publicó
@@ -136,6 +151,16 @@ def sync_aliases(db, current, baseline, return_status=False):
         db.rollback()
         persisted = False
     return (alias, persisted) if return_status else alias
+
+
+def llm_pairs(db):
+    """Pares de claves de texto (key_a, key_b) que el LLM o la revisión manual aprobaron como el mismo producto. Una base de solo
+    lectura anterior a la tabla no tiene pares."""
+    try:
+        return db.execute("SELECT key_a, key_b FROM llm_decision WHERE status IN (?, ?) AND key_b IS NOT NULL ORDER BY id",
+                          LLM_APPROVED).fetchall()
+    except sqlite3.OperationalError:
+        return []
 
 
 def short_read(db, store, n):

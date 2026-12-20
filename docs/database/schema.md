@@ -12,6 +12,15 @@ SQLite en `data/yumori.db`, fuera de git: cada PC tiene su propia base y su prop
   - `last_seen`: la hora de la última lectura que devolvió este listing.
   - `pid` (desde el 2026-10-04): el último id de producto con que el catálogo mostró este listing. Lo escribe `db.sync_aliases` al armar el catálogo (`save()` no lo toca). Sirve para detectar ids que cambian.
 - **`product_alias`** (desde el 2026-10-04): `old_id` (clave), `new_id` y `ts`. Un id de producto que cambió apunta al que lo reemplaza; `Catalog.resolve` lo sigue. Sin ciclos ni cadenas largas (se aplanan). Ver [matching](matching.md#ids-estables-alias).
+- **`llm_decision`** (desde el 2026-12-14): una fila por consulta al LLM. Guarda:
+  - el producto (`key_a`, `listing_a`, `title_a`) y los candidatos (JSON);
+  - la respuesta cruda, si fue válida y el error;
+  - `same`, `key_b`, `confidence` y `reason`;
+  - modelo, llamadas, tokens, latencia y `cost_usd`;
+  - `status` y `reviewed_at`.
+  Solo `aplicada` y `aprobada` unen (`db.llm_pairs`, `match.merge_llm`). Ver [matching asistido por LLM](llm-matching.md).
+- **`llm_pair`** (desde el 2026-12-14): `(a, b)` claves de texto ya juzgadas, con `a < b`, y `decision_id`. Es la caché para no volver a consultar un par.
+- **Vista `llm_review`**: las decisiones en `revision`, para la revisión manual (`python -m llm_match revisar`).
 - **`price`**: historial desde el 2026-09-21. `listing_id`, `ts` (UTC ISO), `price` (entero: CLP o centavos de USD), `compare_at` (precio "antes", solo si es mayor que el precio) y `available`.
   - **Se inserta una fila solo si cambió el precio, el "antes" o el stock.** Por eso una fila nueva no siempre es un cambio de precio, y el historial que se muestra quita los precios repetidos seguidos.
 - **`meta`**: clave → valor.

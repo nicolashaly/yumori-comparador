@@ -183,7 +183,7 @@ class Product:
     intl: list = field(default_factory=list)  # IntlOffer, de menor a mayor precio; no cuenta para el mejor precio
     search: str = ""
     key: tuple = ()  # clave de match.py (marca, palabras, tamaños, miniatura)
-    matched_by: str = "texto"  # cómo se agrupó: "texto" (la clave), "gtin" (además se unieron grupos que comparten código de barras) o "nombre"
+    matched_by: str = "texto"  # cómo se agrupó: "texto" (la clave), "gtin" (además se unieron grupos que comparten código de barras), "nombre" o "llm" (un par aprobado del LLM, ADR-012)
     # (se unió un nombre más corto de la misma marca y tamaño: match.merge_similar)
     is_pack: bool = False  # set / kit / duo / rutina / N-pack: no entra en la comparación de un producto individual
     aliases: frozenset = frozenset()  # solo individuales: sus nombres normalizados, para reconocerlos dentro de la descripción de un pack
@@ -580,7 +580,7 @@ class Catalog:
                                       self.suspect.get(r[0])) for r in foreign.values()), key=lambda o: o.cents),
                 display_price=display_price, display_is_estimate=display_is_estimate,
                 search=words(" ".join([brand_name] + [r[2] for r in rows] + ([] if pack else attrs["terms"]))),  # los términos permiten buscar "sunscreen" o "niacinamida"
-                key=(brand, toks, sizes, mini), matched_by="gtin" if (brand, toks, sizes, mini) in info["gtin"] else "nombre" if (brand, toks, sizes, mini) in info["similar"] else "texto", is_pack=pack, aliases=aliases, pack_text=pack_text, text=full, contents=listed,
+                key=(brand, toks, sizes, mini), matched_by="llm" if (brand, toks, sizes, mini) in info["llm"] else "gtin" if (brand, toks, sizes, mini) in info["gtin"] else "nombre" if (brand, toks, sizes, mini) in info["similar"] else "texto", is_pack=pack, aliases=aliases, pack_text=pack_text, text=full, contents=listed,
                 kind="" if pack else attrs["kind"] or "", group="" if pack else attrs["group"] or "", brand_site=site or "",
                 skin=[] if pack else attrs["skin"], actives=[] if pack else attrs["actives"],
                 section=section_of(brand, (brand in brands_outside) if brand else any(r[1] not in PHARMACY_STORES for r in rows)),
