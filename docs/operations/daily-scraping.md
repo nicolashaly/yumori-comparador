@@ -22,13 +22,13 @@
 
 ## Duración típica de una corrida completa
 ~2 h 15 min desde el 2026-10-06, cuando se alargaron las pausas por cortesía (antes ~58 min). La tarea programada se corta a las 8 h (`-ExecutionTimeLimit` en `install_schedule.ps1`).
-- **Pausas** (2026-10-06, pedido del usuario dos veces: más lento, para no saturar a las tiendas): 10 s entre páginas de una misma tienda (`http.DELAY`; era 1 s y luego 3 s), 5 s entre fichas de Jumpseller (`JUMPSELLER_DELAY`; era 1,5 s y luego 2,5 s), 5 s entre fichas en `ratings.py`, 10 a 20 s en las farmacias y tiendas grandes, y 90 s en YesStyle (era 45 s). Ninguna tienda chilena nos había bloqueado: es margen. Las tiendas se leen de a una, nunca en paralelo.
+- **Pausas** (2026-10-06: más lento, para no saturar a las tiendas): 10 s entre páginas de una misma tienda (`http.DELAY`; era 1 s y luego 3 s), 5 s entre fichas de Jumpseller (`JUMPSELLER_DELAY`; era 1,5 s y luego 2,5 s), 5 s entre fichas en `ratings.py`, 10 a 20 s en las farmacias y tiendas grandes, y 90 s en YesStyle (era 45 s). Ninguna tienda chilena nos había bloqueado: es margen. Las tiendas se leen de a una, nunca en paralelo.
 - Las tiendas chilenas tardan ~2-5 min.
 - `unniebeauty.cl` tarda ~80 min (una ficha por producto, a 5 s cada una).
 - Las 6 tiendas de dermocosmética nuevas, ~12 min en total (10 a 20 s entre páginas).
 - Las tiendas oficiales tardan segundos.
 - Stylevana (~13 min) se retiró el 2026-10-15: nos bloquea con 403 (ver tiendas).
-- YesStyle tarda ~7 min: el sitemap y 4 marcas con 90 s de pausa (`YESSTYLE_MAX_BRANDS`), y para antes de su límite.
+- YesStyle está en pausa desde el 2026-12-21 (`db.PAUSED`, ver tiendas). Cuando se leía, tardaba ~7 min: el sitemap y 4 marcas con 90 s de pausa (`YESSTYLE_MAX_BRANDS`), y para antes de su límite.
 
 ## Publicación en el sitio
 Si el PC tiene `data/publish.json`, la corrida completa termina subiendo la base a la EC2 (`publish_db.py`; ver [Docker en EC2](docker-ec2.md#automático-al-terminar-el-scraping-publish_dbpy)). Sin ese archivo no se sube nada.

@@ -71,7 +71,7 @@ def test_no_cookies_no_trackers_no_analytics():
 def test_legal_pages_say_what_the_site_really_does():
     priv, cook, terms = legal.privacy(), legal.cookies(), legal.terms()
     assert "ningún dato que te identifique" in priv and "Google Analytics (solo si lo aceptas)" in priv
-    assert "Yumori no usa cookies propias" in cook and "yumori:fav" in cook and "_ga" in cook
+    assert "Yumori no usa cookies propias" in cook and "yumori:fav" in cook and "yumori:theme" in cook and "_ga" in cook
     assert "No vende productos" in terms or "no vende productos" in terms.lower()
     assert "Retiro de contenido" in terms and "estimaciones" in terms and "no son consejo médico" in terms
     for text in (priv, cook, terms):

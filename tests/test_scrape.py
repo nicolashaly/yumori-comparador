@@ -106,6 +106,23 @@ def test_shopify_usd_official_store():
             assert not collect(shopify.shopify("tienda.cl"))[1].complete
 
 
+def test_shopify_skips_what_is_not_cosmetic():
+    def prod(title, vendor, kind):
+        return {"title": title, "handle": "h", "vendor": vendor, "product_type": kind, "images": [],
+                "variants": [{"id": 1, "sku": "", "title": "Default Title", "price": "9990", "compare_at_price": None, "available": True}]}
+
+    # casos reales de Yeppo (2026-12-22): tienda de cosmética que también vende libros, suplementos y artículos propios
+    pages = iter([{"products": [prod("Réquiem", "Moondo", "Otro"), prod("Probióticos Mujer 60 cápsulas", "Mind Nutrition", "Suplementos alimentarios"),
+                                prod("Pack Navidad: Shot de Colágeno", "Mind Nutrition", "Kits y regalos"), prod("Giftcard Yeppo", "Yeppo®", "Otro"),
+                                prod("Madagascar Centella Travel Kit", "SKIN1004", "Otro"), prod("Combo VT + Dr. Althea", "Yeppo®", "")]}, {"products": []}])
+    with mock.patch.object(shopify, "get", lambda url, **kw: next(pages)), mock.patch.object(shopify.time, "sleep", lambda s: None):
+        items = list(shopify.shopify("yeppo.cl", skip=shopify.not_cosmetic))
+    assert [i["title"] for i in items] == ["Madagascar Centella Travel Kit", "Combo VT + Dr. Althea"]
+    for title, want in (("Don't Touch Glass Pink Cushion (9 Tonos)", "Don't Touch Glass Pink Cushion"), ("Vitalizing Shampoo (2 Tamaños y Refill)", "Vitalizing Shampoo"),
+                        ("Body Wash (5 Fragrancias)", "Body Wash"), ("Eye Patch (60 parches)", "Eye Patch (60 parches)"), ("Hydro Serum (Renovado)", "Hydro Serum (Renovado)")):
+        assert shopify.yeppo_title(title) == want
+
+
 def test_gtin_canonical_form_and_rejects():
     assert gtin("8809416470016") == "08809416470016"  # EAN-13 real de Unnie (COSRX Snail 92)
     assert gtin(8809416470016) == gtin("880941647001-6") == gtin(" 8809416470016 ")  # número, con guion o con espacios

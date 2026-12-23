@@ -1,6 +1,6 @@
 # ADR-008: Reestructuración de carpetas y documentación
 
-**Estado:** aceptada (2026-10-03, pedido del usuario: "más organización y pensado en mantenimiento a futuro").
+**Estado:** aceptada (2026-10-03).
 
 **Contexto:**
 - Un prompt de reestructuración proponía un monorepo (`apps/` + `packages/`), pnpm, Postgres, Playwright y un modelo de 10 entidades.

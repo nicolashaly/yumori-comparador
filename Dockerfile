@@ -5,6 +5,11 @@ FROM python:3.12-slim
 # Sin .pyc (el código es de root y de solo lectura para el usuario) y con registros sin búfer.
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 
+# Los días del sitio (desde cuándo rige un precio, inicio de un evento) son de Chile, pero el contenedor parte en UTC: sin esto, lo
+# leído en la noche aparecía con la fecha del día siguiente. Sin datos de zonas TZ se ignora en silencio: la construcción lo comprueba.
+ENV TZ=America/Santiago
+RUN python -c "import datetime as d; day = lambda m: d.datetime(2026, m, 1, 12, tzinfo=d.UTC).astimezone().utcoffset().total_seconds() / 3600; assert (day(1), day(7)) == (-3, -4), (day(1), day(7))"
+
 # Parches de seguridad de Debian publicados después de la última reconstrucción de python:3.12-slim (trivy-images los marca
 # con "Fixed Version" aunque la imagen oficial aún no los traiga; p. ej. libzstd1, CVE-2026-124851, en noviembre de 2026).
 RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
@@ -16,7 +21,7 @@ WORKDIR /app
 
 # Solo lo que importa server.py (verificado): api, catalog, db, describe, legal, match, shipping y de scrapers/ solo dermo.py (lo usa catalog.py).
 # No van tests, docs, frontend, scrape.py, ratings.py ni data/.
-COPY api.py catalog.py db.py describe.py legal.py match.py server.py shipping.py ./
+COPY api.py basket.py catalog.py db.py describe.py legal.py match.py routine.py server.py shipping.py ./
 COPY scrapers/__init__.py scrapers/dermo.py ./scrapers/
 COPY static/ ./static/
 

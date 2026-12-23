@@ -1,6 +1,6 @@
 # ADR-005: Incluir productos que solo vende una tienda internacional
 
-**Estado:** aceptada (2026-09-21, pedido del usuario: "mejor tener de todo en vez de que un usuario busque algo y no lo encuentre y se vaya").
+**Estado:** aceptada (2026-09-21).
 
 **Contexto:** el catálogo descartaba 577 de 650 productos internacionales ya leídos, por no tener oferta chilena.
 

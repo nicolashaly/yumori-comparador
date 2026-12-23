@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 
 from describe import GROUPS, attributes, contents, norm
 from match import MINI, is_pack, key_of, load_ex, words
-from db import RETIRED, BY_BRAND, DB, PRICE_RANGE, anomaly, connect, sync_aliases
+from db import RETIRED, BY_BRAND, DB, PARTIAL, PRICE_RANGE, anomaly, connect, sync_aliases
 from scrapers.dermo import BRANDS as DERMO_NAMES
 
 PAGE_SIZE = 24
@@ -26,6 +26,15 @@ DEAL_PCT = 10  # baja mínima (%) para contar como oferta en el filtro y en Cata
 DEAL_MIN = 20  # productos en oferta que debe tener una tienda para aparecer en Catalog.deals
 DEAL_SHOW = 20  # baja mínima (%) para la franja de ofertas del inicio (Catalog.deal_picks): solo las que valen la pena
 LOW_DAYS = DEAL_DAYS  # historial mínimo (días) para mostrar "el precio más bajo que vimos" (Product.low)
+USUAL_DAYS, USUAL_MIN = 90, 30  # ventana del precio habitual y días con precio que hacen falta para afirmarlo (Product.usual)
+NEW_DAYS = 14  # "Novedades" y "Volvió el stock": días que un producto cuenta como recién aparecido o recién vuelto
+BACK_GAP = 3  # días sin stock en ninguna tienda chilena para decir que "volvió" (un quiebre de un día no es noticia)
+# "Regalos": sets que no sirven de regalo por lo que son (herramientas sueltas, recambios), por palabras del nombre normalizado
+NOT_A_GIFT = re.compile(r"\b(esponjas?|sponges?|puffs?|borlas?|razor|espatula|cosmetiqueros?|brochas?|brush|toothbrush|cepillos?|refill|recambio|paleta mezcladora|toallitas|parches|patch|[2-9]\d* ?(unidades|uds|pcs))\b")
+WEEK_DAYS = 7  # ventana del resumen de cambios de precio del inicio (Catalog.week)
+WEEK_DROP = 10  # baja mínima (%) para destacarla en ese resumen
+NEAR_EXPIRY = re.compile(r"\bvencimiento\b|\bfecha corta\b|\bvence\b")  # baja porque está por vencer: no es noticia de precio
+USUAL_PCT = 5  # % de distancia al precio habitual desde el que se dice "más barato" o "más caro que de costumbre"
 COUNTS_KEEP = 2000  # combinaciones de filtros que counts() recuerda por catálogo (~400 marcas, tipos y categorías, con y sin stock)
 # Eventos de ofertas (hora de Chile, ambos días incluidos). Solo cuentan las bajas que EMPEZARON dentro de sus fechas: una rebaja que ya
 # venía de antes no es del evento. Las tiendas no marcan sus productos como "Cyber" en lo que leemos, así que no hay otra forma honesta de
@@ -89,7 +98,7 @@ STORE_NAMES = {
     "www.paris.cl": "Paris", "dbs.cl": "DBS Beauty Store",
     "sokobox.cl": "Sokobox", "rakuencosmeticacoreana.cl": "Rakuen", "vierosecosmetics.cl": "Vierose",
     "moonbow.cl": "Moonbow", "kosmeticos.cl": "Kosmeticos", "quecoreana.cl": "¡Qué Coreana!",
-    "arumi.cl": "Arumi", "www.koryobeauty.cl": "KoryoBeauty", "unniebeauty.cl": "Unnie Beauty", "nooki.cl": "Nooki", "coreanachile.cl": "Coreana Chile",
+    "arumi.cl": "Arumi", "yeppo.cl": "Yeppo", "www.koryobeauty.cl": "KoryoBeauty", "unniebeauty.cl": "Unnie Beauty", "nooki.cl": "Nooki", "coreanachile.cl": "Coreana Chile",
     "www.bombeauty.cl": "Bom Beauty", "kbelleza.cl": "K Belleza", "bellezacoreana.cl": "Belleza Coreana",
 }
 # Farmacias y tiendas de dermocosmética: que vendan una marca no la vuelve asiática (ver section_of). Paris y DBS no están: son tiendas
@@ -143,6 +152,7 @@ class Offer:
     card_name: str | None = None  # la tarjeta ("CMR Falabella")
     ref: int | None = None  # el precio "antes" que respalda drop: el más alto de los últimos DEAL_DAYS en nuestro historial (None si no bajó)
     since: str | None = None  # día (hora local, "2026-10-05") desde el que rige su precio actual (ver price_since): decide si una baja es de un evento
+    before: int | None = None  # precio que tenía hace WEEK_DAYS días (None si no lo seguíamos). Ver price_before()
 
 
 @dataclass
@@ -185,6 +195,7 @@ class Product:
     key: tuple = ()  # clave de match.py (marca, palabras, tamaños, miniatura)
     matched_by: str = "texto"  # cómo se agrupó: "texto" (la clave), "gtin" (además se unieron grupos que comparten código de barras), "nombre" o "llm" (un par aprobado del LLM, ADR-012)
     # (se unió un nombre más corto de la misma marca y tamaño: match.merge_similar)
+    net: tuple | None = None  # (contenido, "ml" o "g") para el precio por ml; None si no es seguro (ver net_content)
     is_pack: bool = False  # set / kit / duo / rutina / N-pack: no entra en la comparación de un producto individual
     aliases: frozenset = frozenset()  # solo individuales: sus nombres normalizados, para reconocerlos dentro de la descripción de un pack
     pack_text: str = ""  # solo packs: títulos y descripciones normalizados
@@ -205,7 +216,12 @@ class Product:
     brand_site: str = ""  # dominio del sitio oficial de la marca cuyo texto se sumó a `text` (ver official_text); "" si ninguno
     section: str = "asiatica"  # "asiatica" o "dermocosmetica", por marca (ver section_of)
     low: tuple | None = None  # (precio, tienda, día, vigente hoy) más bajo con stock que vimos en una tienda chilena; None sin LOW_DAYS de historial. Ver history_low
+    usual: tuple | None = None  # (precio habitual, días con precio) si el mejor precio de hoy es de una tienda que seguimos hace USUAL_MIN días. Ver usual_price
+    new_since: str | None = None  # día en que apareció, si es una novedad (ver new_since)
+    back_since: str | None = None  # día en que volvió a tener stock en Chile, si fue hace poco (ver back_since)
+    gift: bool = False  # set o kit que sirve de regalo: no es el mismo producto x N ni un juego de herramientas o recambios
     tracked_since: str | None = None  # día (hora local) de nuestra primera lectura de este producto en una tienda chilena
+    video_query: str = ""  # con qué buscar videos del producto (ver video_query)
     gtin: str | None = None  # código de barras (14 dígitos, scrapers.common.gtin) si sus tiendas publican uno solo y ningún otro producto lo usa
 
     @property
@@ -243,6 +259,11 @@ class Product:
         return (s[-1].price - s[0].price) / s[-1].price if len(s) > 1 else 0.0
 
     @property
+    def unit_price(self):
+        """Mejor precio chileno con stock dividido por el contenido del envase (ver net_content), sin redondear; None si falta alguno."""
+        return self.in_stock[0].price / self.net[0] if self.net and self.in_stock else None
+
+    @property
     def rating(self):
         """Oferta con la nota que muestra la card: la de la tienda con más reseñas (la más fiable), si llega a MIN_REVIEWS. None si ninguna."""
         rated = [o for o in self.offers if o.rating and o.reviews and o.reviews >= MIN_REVIEWS]
@@ -268,6 +289,18 @@ class Product:
         best = [o for o in s if o.price == s[0].price and o.drop]
         return max(best, key=lambda o: o.drop).ref if best else None
 
+    @property
+    def timing(self):
+        """¿Es buen momento para comprar? "minimo", "bajo", "habitual" o "alto" frente al precio habitual; None sin stock o sin historial."""
+        if not self.usual or not self.in_stock:
+            return None
+        price, usual = self.in_stock[0].price, self.usual[0]
+        if price * 100 > usual * (100 + USUAL_PCT):
+            return "alto"
+        if price * 100 >= usual * (100 - USUAL_PCT):
+            return "habitual"
+        return "minimo" if self.low and price <= self.low[0] else "bajo"
+
     def event_drop(self, ev):
         """Como drop, pero solo si esa baja empezó durante el evento `ev`: el mejor precio de hoy es una rebaja del evento (0 si no)."""
         s = self.in_stock
@@ -285,6 +318,30 @@ def clean(title, brand, size):
         t = re.sub(r"\s*\b\d+(?:[.,]\d+)?\s*(?:ml|gr|g|oz|kg)\b", "", t, flags=re.I)
     t = t.strip(" -–—:")
     return (t.title() if t.isupper() else t) or title
+
+
+def show_name(name, brand):
+    """El nombre como se muestra: sin la marca repetida al final ("Crema centella SKIN1004": la tarjeta ya la dice) y con mayúscula inicial.
+    Aparte de clean(), que también arma los alias para reconocer productos dentro de los packs."""
+    if brand:
+        short = re.sub(rf"\s+{re.escape(brand)}$", "", name, flags=re.I).rstrip(" -–—|:,")
+        last = words(short).split()[-1:]
+        if len(words(short).split()) > 1 and last[0] not in {"by", "de", "x", "for", "y", "and", "la", "el", "the", "con"}:
+            name = short
+    first = name.split(" ", 1)[0]
+    return name[0].upper() + name[1:] if first.isalpha() and first.islower() else name  # "iUnik" queda igual
+
+
+def video_query(titles, brand, size):
+    """Con qué buscar videos del producto: la marca y el nombre que más se repite entre las tiendas. Casi siempre es el original en inglés,
+    que es el que usan los videos, aunque la ficha muestre uno traducido. En un empate gana el primero de `titles`."""
+    names = [show_name(re.sub(r"\s+", " ", clean(re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", t), brand, size)).strip(" -–—|:/,"), brand) for t in titles if t.strip()]
+    names = [re.sub(r"^((?:\S+ ){2,}\S+) [-–—|] .*", r"\1", n) for n in names if words(n)]  # "Nombre del producto - descripción de la tienda"
+    if not names:
+        return brand
+    top = Counter(words(n) for n in names).most_common(1)[0][0]
+    name = next(n for n in names if words(n) == top)
+    return name if not brand or f" {words(brand)} ".replace(".", "") in f" {words(name)} ".replace(".", "") else f"{brand} {name}"
 
 
 SMALL_WORDS = {"mini", "minis", "miniatura", "miniaturas", "trial"}  # en el título o la descripción del pack: formato pequeño
@@ -354,6 +411,15 @@ def price_drops(db, now=None):
         WHERE nxt >= ? AND price BETWEEN ? AND ? GROUP BY listing_id""", (since, *PRICE_RANGE["CLP"])))  # un precio de relleno no es referencia
 
 
+def price_before(db, ts):
+    """{listing_id: precio en CLP que regía en `ts`}. Sin los que aún no seguíamos ni los precios de relleno."""
+    return dict(db.execute("""
+        SELECT listing_id, price FROM (
+          SELECT p.listing_id, p.price, ROW_NUMBER() OVER (PARTITION BY p.listing_id ORDER BY p.ts DESC, p.rowid DESC) AS n
+          FROM price p JOIN listing l ON l.id = p.listing_id WHERE l.currency = 'CLP' AND p.ts < ?)
+        WHERE n = 1 AND price BETWEEN ? AND ?""", (ts, *PRICE_RANGE["CLP"])))
+
+
 def price_since(db):
     """{listing_id: ts (UTC) desde el que rige su precio actual}: la última fila cuyo precio cambió frente a la anterior. Una fila que
     solo cambió el stock o el precio tachado no cuenta como un precio nuevo."""
@@ -409,6 +475,77 @@ def history_low(rows, lows, suspect=(), unconfirmed=(), now=None):
     return (price, store, local_day(ts), live), local_day(first)
 
 
+def usual_days(db, now=None):
+    """{listing_id: {día (ordinal): precio con stock ese día}} en CLP durante los últimos USUAL_DAYS, sin contar hoy. Solo listings que
+    seguimos hace USUAL_MIN días o más: una tienda recién agregada, más barata que el resto, haría parecer que el producto bajó.
+    La tabla price solo guarda cambios: una fila vale hasta la siguiente. Los precios que parecen un error de carga no cuentan."""
+    today = (now or datetime.now(timezone.utc)).date().toordinal()
+    day = lambda ts: datetime.fromisoformat(ts).date().toordinal()
+    rows = defaultdict(list)
+    for lid, price, available, ts in db.execute("""SELECT p.listing_id, p.price, p.available, p.ts FROM price p JOIN listing l ON l.id = p.listing_id
+                                                   WHERE l.currency = 'CLP' ORDER BY p.listing_id, p.ts, p.rowid"""):
+        rows[lid].append((day(ts), price, available))
+    out = {}
+    for lid, changes in rows.items():
+        if changes[0][0] > today - USUAL_MIN:
+            continue
+        days, accepted = {}, None
+        for (start, price, available), end in zip(changes, [c[0] for c in changes[1:]] + [today]):
+            ok = bool(price) and not anomaly(price, accepted)
+            if ok:
+                accepted = price
+            if ok and available:
+                days.update(dict.fromkeys(range(max(start, today - USUAL_DAYS), end), price))
+        out[lid] = days
+    return out
+
+
+def usual_price(rows, days, seen_until):
+    """(precio habitual, días con precio) de un producto: la mediana, día a día, del mejor precio con stock en Chile. None sin USUAL_MIN días.
+    `seen_until`: {listing_id: última vez que se vio} para lo que su tienda ya no lista o no se pudo leer: después de eso no hay precio."""
+    best = {}
+    for r in rows:
+        last = datetime.fromisoformat(seen_until[r[0]]).date().toordinal() if seen_until.get(r[0]) else None
+        for d, price in days.get(r[0], {}).items():
+            if (last is None or d <= last) and price < best.get(d, price + 1):
+                best[d] = price
+    return (statistics.median_low(best.values()), len(best)) if len(best) >= USUAL_MIN else None
+
+
+def stock_spans(db, now=None):
+    """{listing_id: [(desde, hasta) en que estuvo con stock]} de las tiendas chilenas (instantes UTC; hasta = ahora si sigue)."""
+    end, rows, out = (now or datetime.now(timezone.utc)).isoformat(timespec="seconds"), defaultdict(list), {}
+    for lid, available, ts in db.execute("""SELECT p.listing_id, p.available, p.ts FROM price p JOIN listing l ON l.id = p.listing_id
+                                            WHERE l.currency = 'CLP' ORDER BY p.listing_id, p.ts, p.rowid"""):
+        rows[lid].append((ts, available))
+    for lid, changes in rows.items():
+        out[lid] = [(ts, until) for (ts, available), until in zip(changes, [c[0] for c in changes[1:]] + [end]) if available]
+    return out
+
+
+def back_since(rows, spans, now=None):
+    """Instante en que el producto volvió a tener stock en alguna tienda chilena tras BACK_GAP días o más sin stock en ninguna, si fue
+    hace NEW_DAYS o menos; si no, None. Aparecer por primera vez no es volver."""
+    now, until, back = now or datetime.now(timezone.utc), None, None
+    for start, end in sorted(s for r in rows for s in spans.get(r[0], ())):
+        if until and datetime.fromisoformat(start) - datetime.fromisoformat(until) >= timedelta(days=BACK_GAP):
+            back = start
+        until = max(until or end, end)
+    return back if back and now - datetime.fromisoformat(back) <= timedelta(days=NEW_DAYS) else None
+
+
+def new_since(rows, lows, opened, now=None):
+    """Instante de la primera lectura del producto si fue hace NEW_DAYS o menos y en una tienda que ya seguíamos (`opened`: tienda -> su
+    primera lectura): el catálogo entero de una tienda recién agregada no es una novedad. Tampoco lo de las que se leen por partes."""
+    seen = [(lows[r[0]][0], r[1]) for r in rows if r[0] in lows]
+    if not seen:
+        return None
+    first, store = min(seen)
+    recent = (now or datetime.now(timezone.utc)) - datetime.fromisoformat(first) <= timedelta(days=NEW_DAYS)
+    settled = datetime.fromisoformat(first) - datetime.fromisoformat(opened[store]) >= timedelta(days=NEW_DAYS)
+    return first if recent and settled and store not in PARTIAL and store not in BY_BRAND else None
+
+
 def local_day(ts):
     """Instante UTC guardado -> día en hora local ("2026-10-05"), o None."""
     return datetime.fromisoformat(ts).astimezone().date().isoformat() if ts else None
@@ -420,6 +557,21 @@ def discount(ref, price):
     if not ref or price >= ref:
         return 0
     return round((ref - price) / ref * 100)
+
+
+SIZE_TEXT = re.compile(r"\d+(?:[.,]\d+)?\s*(?:ml|gr|g|oz|kg)\b|\b(?:spf|fps)\s*\d+")
+# "10 sobres", "x2", "2x" (pero no "3x Effect", una línea de Eucerin): el tamaño es de una unidad y el precio, de varias. "1" no cuenta.
+MANY = re.compile(r"\b(?:(?!1\b)\d+\s*(?:ea|pcs|pads?|parches|patch(?:es)?|unidades|unids?|uds?|un|u|piezas|hojas|sheets?|sobres|sachets?|capsulas|caps"
+                  r"|ampollas|ampoules|viales|vials|pares|pairs|x(?!\s*effect))|x\s?(?!1\b)\d+)\b")
+BY_COUNT = {"pads", "parches", "accesorio"}  # se compran por unidades: los ml o g no dicen cuánto rinden
+
+
+def net_content(sizes, titles, kind=""):
+    """(cantidad, "ml" o "g") del envase, para el precio por ml; None si no es seguro: sin tamaño, con varios o con varias unidades."""
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)(ml|g)", sizes[0]) if len(sizes) == 1 and kind not in BY_COUNT else None
+    if not m or not float(m[1]) or any(MANY.search(SIZE_TEXT.sub(" ", words(t))) for t in titles):
+        return None
+    return float(m[1]), m[2]
 
 
 def size_label(sizes):
@@ -471,6 +623,7 @@ class Catalog:
     def __init__(self, db, sync=True):
         """`sync`: anota en `db` los ids que cambiaron (listing.pid y product_alias, ver db.sync_aliases); False para armar el catálogo sin escribir."""
         ref, since, btexts, lows = price_drops(db), price_since(db), brand_texts(db), price_lows(db)
+        days, spans = usual_days(db), stock_spans(db)
         self.products = []
         fx = db.execute("SELECT usd_clp, date FROM fx ORDER BY date DESC LIMIT 1").fetchone()
         self.usd_clp, self.fx_date = fx if fx else (None, None)
@@ -494,6 +647,9 @@ class Catalog:
         self.stale = {s: ts for s, ts in seen.items() if done and ts < done[0]}
         # la más antigua entre las que están al día; las sin conexión no desaparecen: se avisan una por una en su tienda y sus ofertas
         self.last_update = min((ts for s, ts in seen.items() if s not in self.stale), default=None)
+        # desde la lectura más reciente, no desde last_update: una tienda atrasada no debe correr la semana de todas
+        latest = max(seen.values(), default=None)
+        before = price_before(db, (datetime.fromisoformat(latest) - timedelta(days=WEEK_DAYS)).isoformat(timespec="seconds")) if latest else {}
         self.missing = missing(db)
         self.suspect = {}  # listing_id -> motivo: precio que parece un error de carga (db.anomaly), "por confirmar"
         groups, info = load_ex(db)
@@ -539,6 +695,7 @@ class Catalog:
             for o in offers:
                 o.since = local_day(since.get(o.listing_id))
                 o.ref = ref.get(o.listing_id) if o.drop else None
+                o.before = before.get(o.listing_id)
             fs = sorted(foreign.values(), key=lambda r: (not r[8], r[6]))
             if rs:
                 display_price, display_is_estimate = offers[0].price, False  # offers ya viene ordenado con stock primero
@@ -572,15 +729,20 @@ class Catalog:
                 names = {" ".join(w for w in norm(clean(r[2], brand_name, size)).split() if w not in MINI) for r in rows}  # sin "mini": la miniatura y el tamaño normal comparten nombre
                 aliases = frozenset(a for a in names if len(a.split()) >= 2 and len(a) >= 9)
             low, tracked = history_low(rows, lows, self.suspect, {r[0] for r in rows if r[1] in self.stale or r[0] in self.missing})
+            seen_until = {r[0]: self.missing.get(r[0]) or self.stale.get(r[1]) for r in rows}
+            known = any(o.listing_id in days for o in offers if o.available and o.price == offers[0].price)
             self.products.append(Product(
-                low=low, tracked_since=tracked, gtin=codes.pop() if len(codes := {r[15] for r in rows if r[15]}) == 1 else None,
-                id=pid, name=name, brand=brand_name, brand_slug="-".join(brand) or "sin-marca", size=size, mini=mini,
+                new_since=local_day(new_since(rows, lows, first_seen)), back_since=local_day(back_since(rows, spans)),
+                gift=pack and not multipack_base((brand, toks, sizes, mini)) and not NOT_A_GIFT.search(words(name)),
+                usual=usual_price(rows, days, seen_until) if known else None, low=low, tracked_since=tracked, gtin=codes.pop() if len(codes := {r[15] for r in rows if r[15]}) == 1 else None,
+                id=pid, name=show_name(name, brand_name), video_query=video_query([r[2] for r in fs + rs], brand_name, size), brand=brand_name, brand_slug="-".join(brand) or "sin-marca", size=size, mini=mini,
                 image=gallery[0] if gallery else None, images=gallery[:GALLERY], alts=alts, offers=offers,
                 intl=sorted((IntlOffer(r[0], r[1], r[6], r[7], r[5], bool(r[8]), self.stale.get(r[1]), self.missing.get(r[0]),
                                       self.suspect.get(r[0])) for r in foreign.values()), key=lambda o: o.cents),
                 display_price=display_price, display_is_estimate=display_is_estimate,
                 search=words(" ".join([brand_name] + [r[2] for r in rows] + ([] if pack else attrs["terms"]))),  # los términos permiten buscar "sunscreen" o "niacinamida"
                 key=(brand, toks, sizes, mini), matched_by="llm" if (brand, toks, sizes, mini) in info["llm"] else "gtin" if (brand, toks, sizes, mini) in info["gtin"] else "nombre" if (brand, toks, sizes, mini) in info["similar"] else "texto", is_pack=pack, aliases=aliases, pack_text=pack_text, text=full, contents=listed,
+                net=None if pack else net_content(sizes, [f"{r[2]} {r[3] or ''}" for r in rows], attrs["kind"]),
                 kind="" if pack else attrs["kind"] or "", group="" if pack else attrs["group"] or "", brand_site=site or "",
                 skin=[] if pack else attrs["skin"], actives=[] if pack else attrs["actives"],
                 section=section_of(brand, (brand in brands_outside) if brand else any(r[1] not in PHARMACY_STORES for r in rows)),
@@ -601,6 +763,10 @@ class Catalog:
         self.by_id = {p.id: p for p in self.products}
         # brands, stores e intl_*: solo la sección asiática, lo que el sitio mostraba antes de que existiera la dermocosmética (sus páginas
         # no cambian); la otra sección tiene los suyos (derm_brands, derm_stores)
+        self.lines = defaultdict(list)  # (marca, palabras) -> sus tamaños, para comparar el precio por ml
+        for p in self.products:
+            if p.net:
+                self.lines[p.key[:2]].append(p)
         self.section_counts = Counter(p.section for p in self.products)  # productos y packs por sección
         self.brands = {}  # slug -> [nombre, cantidad], sección asiática
         self.derm_brands = {}  # idem, dermocosmética
@@ -741,18 +907,47 @@ class Catalog:
         c = [p for p in self.products if not p.is_pack and p.size and len(p.in_stock) > 1 and p.spread <= 0.5 and (not section or p.section == section)]
         return sorted(c, key=lambda p: -p.spread)[:n]
 
+    def week(self, n=4):
+        """Resumen de los últimos WEEK_DAYS días: cuántos precios con stock confirmado están hoy más bajos o más altos que entonces, qué
+        tiendas bajaron más y hasta `n` bajas para destacar (una marca en una tienda), repartidas entre las dos secciones. Compara hoy
+        contra hace una semana: una oferta que empezó y terminó en el medio no cuenta.
+        Solo destaca lo que además está bajo su precio habitual (timing) y es el mejor precio del producto: hay tiendas que suben y bajan
+        decenas de precios cada semana. Orden: más productos, luego mayor baja, luego nombre; una por tienda en cada sección."""
+        down, up, groups = Counter(), 0, defaultdict(list)
+        for p in self.products:
+            for o in p.in_stock:
+                if not o.before or o.price == o.before:
+                    continue
+                if o.price > o.before:
+                    up += 1
+                    continue
+                down[o.store] += 1
+                if (o.price == p.in_stock[0].price and p.timing in ("minimo", "bajo") and o.price * 100 <= o.before * (100 - WEEK_DROP)
+                        and not NEAR_EXPIRY.search(words(p.name))):
+                    groups[p.section, o.store, p.brand_slug].append((o.price / o.before, p.name, p, o))
+        picks = {"asiatica": {}, "dermocosmetica": {}}
+        for (section, store, _), rows in sorted(groups.items(), key=lambda g: (-len(g[1]), min(r[0] for r in g[1]), g[0])):
+            picks[section].setdefault(store, sorted(rows, key=lambda r: r[:2]))
+        asia, derm = (list(picks[s].values()) for s in ("asiatica", "dermocosmetica"))
+        take = max(n // 2, n - len(derm))  # si a una sección le faltan, la otra usa sus lugares
+        shown = asia[:take]
+        return dict(down=sum(down.values()), up=up, stores=sorted(down.items(), key=lambda x: (-x[1], x[0])),
+                    highlights=[[(p, o) for _, _, p, o in rows] for rows in shown + derm[:n - len(shown)]])
+
     def drops(self, n=8, section="asiatica"):
         return sorted((p for p in self.products if not p.is_pack and p.drop > 0 and (not section or p.section == section)), key=lambda p: -p.drop)[:n]
 
     @staticmethod
     def _match(p, tokens=(), brand="", stores=(), pmin=None, pmax=None, stock=False, multi=False, packs=False,
-               group="", kinds=(), skins=(), actives=(), deals=False, section="asiatica", event=None):
+               group="", kinds=(), skins=(), actives=(), deals=False, section="asiatica", event=None, mini=False, new=False, back=False, gift=False):
         """¿El producto pasa los filtros de Explorar? search() y counts() usan esta misma regla, así sus números no se contradicen.
         `section`: "asiatica" por defecto, a propósito: así Explorar, el banner de ofertas, /tiendas y todo lo que ya existía siguen dando lo de
-        siempre sin tocarlos; la dermocosmética hay que pedirla ("dermocosmetica"), y "" junta las dos."""
+        siempre sin tocarlos; la dermocosmética hay que pedirla ("dermocosmetica"), y "" junta las dos. `packs=None` junta packs y sueltos."""
         if section and p.section != section:
             return False
-        if p.is_pack != packs or brand and p.brand_slug != brand:
+        if packs is not None and p.is_pack != packs or brand and p.brand_slug != brand:
+            return False
+        if mini and not p.mini or new and not p.new_since or back and not (p.back_since and p.in_stock) or gift and not p.gift:
             return False
         if group and p.group != group or kinds and p.kind not in kinds:
             return False
@@ -809,17 +1004,20 @@ class Catalog:
         return out
 
     def search(self, q="", brand="", stores=(), pmin=None, pmax=None, stock=False, multi=False, sort="", page=1, packs=False,
-               group="", kinds=(), skins=(), actives=(), deals=False, section="asiatica", event=None):
+               group="", kinds=(), skins=(), actives=(), deals=False, section="asiatica", event=None, mini=False, new=False, back=False, gift=False):
         """packs=False: solo productos individuales; packs=True: solo packs. section: ver _match (por defecto solo asiática)."""
         f = dict(tokens=words(q).split(), brand=brand, stores=stores, pmin=pmin, pmax=pmax, stock=stock, multi=multi, packs=packs,
-                 group=group, kinds=kinds, skins=skins, actives=actives, deals=deals, section=section, event=event)
+                 group=group, kinds=kinds, skins=skins, actives=actives, deals=deals, section=section, event=event,
+                 mini=mini, new=new, back=back, gift=gift)
         out = [p for p in self.products if self._match(p, **f)]
         price = lambda p: p.display_price if p.display_price is not None else 0  # sin dólar del día (rarísimo): se va al final igual
         keys = {
             "precio_asc": lambda p: (not (p.in_stock or p.intl_in_stock), price(p)),
             "precio_desc": lambda p: (not (p.in_stock or p.intl_in_stock), -price(p)),
             "ahorro": lambda p: -p.spread,
+            "precio_ml": lambda p: (p.unit_price is None, p.unit_price or 0, words(p.name)),  # ml y g en la misma lista: cada tarjeta dice su unidad
             "nombre": lambda p: words(p.name),
+            "reciente": lambda p: (-date.fromisoformat((p.back_since if back else p.new_since) or "1970-01-01").toordinal(), words(p.name)),
             "descuento": lambda p: (-(p.event_drop(event) if event else p.drop), words(p.name)),
         }
         out.sort(key=keys.get(sort) or (lambda p: (-len(p.offers) * bool(p.in_stock), not p.in_stock, words(p.name))))
@@ -887,6 +1085,14 @@ class Catalog:
                 if len(out) == n:
                     break
         return out
+
+    def sizes(self, p):
+        """El mismo producto en todos sus tamaños con precio por ml (o por g: no se cruzan), del más chico al más grande. [] si no hay con
+        qué comparar. Mismo producto = misma marca y mismas palabras del título; solo cambia el tamaño o que sea miniatura."""
+        if not p.net or p.brand_slug == "sin-marca":
+            return []
+        out = [c for c in self.lines[p.key[:2]] if c.net[1] == p.net[1] and c.unit_price is not None]
+        return sorted(out, key=lambda c: (c.net[0], c.mini, c.id)) if len(out) > 1 else []
 
     def suggest(self, q, n=6, section="asiatica"):
         """Sugerencias del buscador mientras se escribe: productos y packs con todas las palabras, primero los que tienen stock y

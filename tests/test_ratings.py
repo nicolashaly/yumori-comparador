@@ -1,4 +1,5 @@
 import json
+import sqlite3
 import sys
 from pathlib import Path
 from unittest.mock import Mock, call, patch
@@ -7,6 +8,7 @@ from urllib.error import URLError
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # módulos de la raíz
 
 import ratings
+from scrapers import http
 from ratings import gtins_for, parse, parse_gtins
 
 
@@ -140,6 +142,34 @@ def test_run_limite_y_tienda_vacia():
         assert db.commit.call_count == 2 + len(expected)
 
 
+def test_run_omite_fichas_retiradas():
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE listing(id INTEGER PRIMARY KEY, store, ext_id, url, last_seen, rating, reviews, gtin)")
+    db.executemany("INSERT INTO listing(store, ext_id, url, last_seen, rating) VALUES(?,?,?,?,?)", [
+        ("a.cl", "1", "a/vigente", "2026-12-21", None), ("a.cl", "2", "a/retirada", "2026-12-01", 4.5),
+        ("a.cl", "3", "a/sin-fecha", None, None), ("b.cl", "4", "b/vigente", "2026-12-10", None)])  # la última lectura es la de cada tienda
+    with patch.object(ratings, "get", return_value="sin badge") as get, patch.object(ratings.time, "sleep"), patch.object(ratings, "log"):
+        ratings.run(db, ["a.cl", "b.cl"])
+    assert {c.args[0] for c in get.call_args_list} == {"a/vigente", "a/sin-fecha", "b/vigente"}
+    assert db.execute("SELECT rating FROM listing WHERE url='a/retirada'").fetchone() == (4.5,)  # conserva su nota
+
+
+def test_get_codifica_url_no_ascii():
+    asked = []
+
+    def urlopen(req, timeout):
+        asked.append(req.full_url)
+        raise http.urllib.error.HTTPError(req.full_url, 403, "", {}, None)  # basta con ver qué URL se pidió
+
+    with patch.object(http.urllib.request, "urlopen", urlopen):
+        for url in ("https://a.cl/products/inteca™soothing", "https://a.cl/p/c%c2%b7e/?pag=2&x=a,b"):
+            try:
+                http.get(url)
+            except http.Blocked:
+                pass
+    assert asked == ["https://a.cl/products/inteca%E2%84%A2soothing", "https://a.cl/p/c%c2%b7e/?pag=2&x=a,b"]  # lo ya codificado no cambia
+
+
 if __name__ == "__main__":
     test_parse()
     test_gtin_producto_principal()
@@ -148,4 +178,6 @@ if __name__ == "__main__":
     test_blocked_detiene_solo_tienda()
     test_errores_transitorios_pausan_antes_de_siguiente_ficha()
     test_run_limite_y_tienda_vacia()
+    test_run_omite_fichas_retiradas()
+    test_get_codifica_url_no_ascii()
     print("ok")

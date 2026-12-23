@@ -17,6 +17,8 @@
 - **Los productos no cambian:** siguen en `/p/<id>`.
 - Toda URL de listado (enlaces, canónicas, sitemap y redirecciones) sale de una sola función: `listingPath()` en `frontend/lib/listing-path.mjs`. Los parámetros que fija cada página (`seccion`, `packs`, `evento`) nunca entran en la URL.
 
+- **Ampliada el 2026-12-22:** un solo ingrediente también tiene ruta propia (`/ingredientes/<slug>` y `/dermocosmetica/ingredientes/<slug>`), con índice en `/ingredientes`. Mismo mínimo para indexar que los tipos (`KIND_MIN`).
+
 **Consecuencias:**
 - Unas 330 URL de listados cambian una sola vez. Las 308 trasladan las señales que ya tenían las URL viejas.
 - Cambiar el nombre de un tipo cambia su URL, y la vieja daría 404. Si llega a pasar, hay que agregar un alias.

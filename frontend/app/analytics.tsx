@@ -57,7 +57,7 @@ export default function Analytics({ id, legal }: { id: string; legal: boolean })
   return <>
     <button type="button" className="cookie-pref" onClick={() => setOpen(true)}>Preferencias de cookies</button>
     {open && <div className="cookie-banner" role="region" aria-label="Cookies de analítica">
-      <p>Usamos Google Analytics, con tu permiso, para saber cómo se usa el sitio. Pone cookies y envía datos de uso a Google. Si rechazas, el sitio funciona igual.{legal && <> <a href="/cookies">Más información</a></>}</p>
+      <p>¿Nos dejas usar Google Analytics para saber cómo se usa el sitio? Pone cookies y envía datos de uso a Google.{legal && <> <a href="/cookies">Más información</a></>}</p>
       <div><button type="button" onClick={() => choose('no')}>Rechazar</button><button type="button" onClick={() => choose('si')}>Aceptar</button></div>
     </div>}
   </>;

@@ -13,7 +13,7 @@ from collections import Counter, defaultdict
 from db import DB, RETIRED, llm_pairs
 
 # vendors que en realidad son el nombre de la tienda, no una marca
-NOT_BRANDS = {"sokobox", "rakuen", "rakuencosmeticacoreana", "arumi", "quecoreana", "kosmeticos", "nookichile", "dermotiendachile"}
+NOT_BRANDS = {"sokobox", "rakuen", "rakuencosmeticacoreana", "arumi", "quecoreana", "kosmeticos", "nookichile", "dermotiendachile", "yeppo"}
 MINI = {"miniatura", "mini", "muestra", "sample", "travel"}
 STOP = {"protector", "solar", "filtro", "pa", "de", "con", "para", "el", "la", "y", "the", "single"}
 
@@ -104,6 +104,11 @@ def load(db, gtin=True):
     return load_ex(db, gtin)[0]
 
 
+# Lo que las tiendas publican como producto y no lo es: pruebas de su sitio (Nooki, "prueba de sistemas $1") y gift cards (no hay precio que comparar).
+# shortcut: un pack que regale una gift card también saldría; ninguno al 2026-12-22, afinar si aparece.
+NOT_PRODUCT = re.compile(r"^(?:prueba|test) de sistemas?\b|^producto de prueba\b|\bgift ?cards?\b|\btarjetas? (?:de )?regalo\b")
+
+
 def load_ex(db, gtin=True, preserve_spf=True, llm=True):
     """-> (grupos, info). `llm=False`: sin los pares aprobados del LLM (la línea base de eval/evaluate.py). `info`: `origin` {listing_id: clave de texto, antes de unir por GTIN}, `gtin` {clave ganadora: [claves absorbidas]}
     y `stats` (uniones hechas y bloqueadas por cada salvaguarda)."""
@@ -113,6 +118,8 @@ def load_ex(db, gtin=True, preserve_spf=True, llm=True):
         FROM listing l JOIN price p ON p.listing_id = l.id
         WHERE p.rowid = (SELECT rowid FROM price WHERE listing_id = l.id ORDER BY ts DESC, rowid DESC LIMIT 1)
           AND l.store NOT IN (%s)""" % ",".join("?" * len(RETIRED)), sorted(RETIRED)).fetchall()
+    # freegift: copia de un producto que crea la app de promociones BOGOS para regalarla; a veces queda con precio, pero no se vende
+    rows = [r for r in rows if not NOT_PRODUCT.search(words(r[2])) and "sca_clone_freegift" not in (r[5] or "")]
     brands = set()
     for r in rows:
         b = tuple(re.findall(r"[a-z0-9]+", words(r[4] or "").replace("&", " ")))

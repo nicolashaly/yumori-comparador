@@ -21,7 +21,7 @@ from scrapers.nextdata import farmaloop
 from scrapers.novasalud import novasalud
 from scrapers.paris import paris
 from scrapers.sfcc import sfcc
-from scrapers.shopify import shopify
+from scrapers.shopify import not_cosmetic, shopify, yeppo_title
 from scrapers.vierose import vierose
 from scrapers.yesstyle import yesstyle
 
@@ -36,6 +36,7 @@ STORES = {  # dominio -> adaptador
     "rakuencosmeticacoreana.cl": shopify,
     "quecoreana.cl": shopify,
     "arumi.cl": shopify,
+    "yeppo.cl": lambda d: shopify(d, skip=not_cosmetic, clean=yeppo_title),
     "www.koryobeauty.cl": tiendanube,
     "unniebeauty.cl": jumpseller,
     "www.farmaciasahumada.cl": sfcc,  # dermocosmética: ~11 páginas con 10 s de pausa; sin start (su robots.txt lo veta)

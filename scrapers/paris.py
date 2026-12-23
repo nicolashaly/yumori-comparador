@@ -5,7 +5,7 @@ slug, vendedor, imágenes y dos precios (`regular` = el de lista y `offer` = el 
 
 Límite que manda todo: **el HTML solo trae los primeros 30 productos de cada página** (`?page=2` y `?sortby=` se ignoran en el servidor:
 devuelven los mismos 30; la paginación real la hace el navegador con la API de Constructor.io, que aquí no se usa). Una marca con 137 productos
-(Eucerin) entrega 30, los más "recomendados" por Paris. Por eso la lectura es parcial por diseño: ver `docs/scraping/stores.md`.
+(Eucerin) entrega 30, los más "recomendados" por Paris. Por eso la lectura es parcial por diseño.
 
 Paris es tienda por departamentos y también marketplace (`sellers`: "Paris" o un vendedor externo, incluso otra tienda de nuestra lista).
 Se aceptan solo las marcas de `scrapers.dermo.BRANDS` (dermocosmética); el resto de la categoría (capilar, tatuajes, perfumes) no se guarda. No trae stock,

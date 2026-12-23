@@ -6,8 +6,24 @@ from scrapers.common import ScrapeCompletion, gtin, images_of, text_of
 from scrapers.http import DELAY, get
 
 
-def shopify(domain, currency="CLP", vendor=None):
-    """currency="USD" guarda centavos de dólar. vendor fuerza la marca en tiendas oficiales de una sola marca ("COSRX official" -> "COSRX")."""
+OPTIONS = re.compile(r"\s*\(\s*\d+ (?:ton[oa]s?|colou?res|tama[ñn]os?|aromas?|frag[a-z]*ncias?|variantes?|formatos?|tipos?|versiones)\b[^)]*\)", re.I)
+
+
+def yeppo_title(title):
+    """"Ink Tint (8 Tonos)" -> "Ink Tint": cuántas opciones tiene la ficha no es parte del nombre e impedía cruzarla con otras tiendas."""
+    return OPTIONS.sub("", title)
+
+
+def not_cosmetic(p):
+    """Yeppo vende además libros (Moondo), suplementos y artículos propios (giftcard, bolsas, "producto sorpresa"): no son cosmética."""
+    kind = p["product_type"].lower()
+    return (p["vendor"].lower() in {"moondo", "mind nutrition", "karunlife"} or "suplemento" in kind
+            or p["vendor"].startswith("Yeppo") and kind in {"otro", "otros"})
+
+
+def shopify(domain, currency="CLP", vendor=None, skip=lambda p: False, clean=str):
+    """currency="USD" guarda centavos de dólar. vendor fuerza la marca en tiendas oficiales de una sola marca ("COSRX official" -> "COSRX").
+    skip(producto) deja fuera lo que no es cosmética en una tienda mixta; clean(título) quita lo que la tienda le agrega al nombre."""
     page, last = 1, None
     mult = 100 if currency == "USD" else 1
     while True:
@@ -18,9 +34,9 @@ def shopify(domain, currency="CLP", vendor=None):
             return ScrapeCompletion(complete=last is not None and last < 250)
         last = len(products)
         for p in products:
-            if p.get("product_type") == "FREEGIFT_HIDDEN":  # regalos ocultos de tiendas oficiales
+            if p.get("product_type") == "FREEGIFT_HIDDEN" or skip(p):  # regalos ocultos de tiendas oficiales
                 continue
-            title = re.sub(r"^\s*\([^)]*Free Gift\s*\)\s*|_CPNP\b", "", p["title"], flags=re.I).strip()  # "($80+ Free Gift) X_CPNP" -> "X"
+            title = re.sub(r"^\s*\([^)]*Free Gift\s*\)\s*|_CPNP\b", "", clean(p["title"]), flags=re.I).strip()  # "($80+ Free Gift) X_CPNP" -> "X"
             for v in p["variants"]:
                 price = round(float(v["price"]) * mult)
                 was = round(float(v["compare_at_price"]) * mult) if v["compare_at_price"] else None

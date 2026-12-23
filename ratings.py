@@ -15,7 +15,7 @@ from scrapers.jsonld import jsonld_gtin, jsonld_nodes
 JUDGEME = ["sokobox.cl", "rakuencosmeticacoreana.cl", "arumi.cl", "moonbow.cl"]
 DELAY = 5  # segundos entre fichas (1 request por producto, ~3.200 fichas: ~5 h). Propia, porque la de http.py (10 s) la llevaría a ~10 h
 BADGE = re.compile(r"data-average-rating=['\"]([0-9.]+)['\"][^>]{0,80}data-number-of-reviews=['\"](\d+)")
-# ponytail: Loox (Nooki, Bom Beauty) y Okendo (Coreana Chile) cargan la nota con JS; pendiente
+# límite: Loox (Nooki, Bom Beauty) y Okendo (Coreana Chile) cargan la nota con JS; pendiente
 
 
 def parse(html):
@@ -59,7 +59,9 @@ def run(db, stores, limit=None):
     """Lee las tiendas en orden; un bloqueo corta solo la tienda actual."""
     log("ratings: inicio")
     for store in stores:
-        urls = [r[0] for r in db.execute("SELECT DISTINCT url FROM listing WHERE store=?", (store,))][:limit]
+        urls = [r[0] for r in db.execute(  # solo lo que vino en la última lectura de la tienda: las fichas retiradas dan 404
+            "SELECT DISTINCT url FROM listing WHERE store=? AND (last_seen IS NULL OR last_seen=(SELECT MAX(last_seen) FROM listing WHERE store=?))",
+            (store, store))][:limit]
         con = gtins = 0
         status = "listo"
         for i, url in enumerate(urls, 1):

@@ -17,6 +17,7 @@ Mantener el servidor ligado a `127.0.0.1`: esta API no convierte `http.server` e
 | `/api/v1/products/<id>/history` | `stores`, `page`, `limit`, `requested_id`, `canonical_id` |
 | `/api/v1/site` | `home`, `brands` (`{slug, name, count, in_stock}`; `in_stock`: productos con stock con la regla de Explorar, lo que muestra su página por defecto), `kinds` (tipos con stock por sección, `{name, count}`, el mismo número que `?tipo=`), `stores`, `events`, `live_event`, `legal`, `shipping_reviewed`, `operator_missing_fields` |
 | `/api/v1/favorites?ids=<id>,<id>` | `items`, `resolutions`, `missing_ids` |
+| `/api/v1/basket?ids=<id>,<id>&zona=rm\|regiones` | `plans` (una opción por cantidad de tiendas, la última es la mejor), `unavailable`. Hasta 30 ids. Ver [funciones del sitio](../site/features.md#dónde-me-conviene-comprar-mi-lista-2026-12-22) |
 | `/api/v1/suggestions?q=<texto>` | `query`, `items`, `sections` |
 | `/api/v1/sitemap` | `products`: `{id, lastmod, segment}` de los productos que alguna tienda chilena aún lista (`Product.listed_in_chile`, con o sin stock y aunque esté sin conexión); `lastmod` es el día local de su último cambio de precio, stock o precio tachado; `segment` (`comparables`: 2+ tiendas chilenas con stock, `con-stock`: 1, `sin-stock`: 0) decide en qué archivo del sitemap va |
 
@@ -81,7 +82,7 @@ descargar el catálogo completo. Los conteos de facets retiran su propio filtro 
 | `packs=1` | packs; por defecto solo individuales |
 | `seccion` | `asiatica` (defecto), `dermocosmetica` o `todas` |
 | `evento` | slug de evento conocido; junta ambas secciones, como HTML |
-| `orden` | `precio_asc`, `precio_desc`, `ahorro`, `nombre`, `descuento` o defecto |
+| `orden` | `precio_asc`, `precio_desc`, `ahorro`, `nombre`, `descuento`, `precio_ml` (sin precio por ml, al final) o defecto |
 | `pagina` | entero 1–100000; fuera de resultados devuelve lista vacía |
 
 Ejemplos: `/api/v1/products?q=anua&orden=precio_asc`, `/api/v1/products?seccion=dermocosmetica&tienda=www.farmaciasahumada.cl`.
@@ -94,6 +95,8 @@ $19.990; 1999 USD son US$19,99. Nunca mezclar dólares y pesos al ordenar/compar
 
 - `display_price` está en CLP; `display_is_estimate` distingue estimación extranjera. La estimación incluye IVA y excluye envío.
 - `display_price_confirmed` indica disponibilidad confirmada del origen que respalda el precio mostrado; una estimación sigue siendo estimación.
+- En la ficha, `timing` (`{verdict: "minimo"|"bajo"|"habitual"|"alto", usual_price, days, percent}` o `null`) compara el mejor precio de hoy con el habitual de nuestro historial (`catalog.Product.timing`). En `/api/v1/site`, `actives` trae los ingredientes con stock por sección, con el número que da `?ing=`.
+- `unit_price` (`{price, unit: "ml"|"g"}`) es el mejor precio chileno con stock dividido por el contenido, redondeado al peso; el orden `precio_ml` usa el valor exacto. Es `null` sin tamaño seguro (`catalog.net_content`) o sin stock. En la ficha, `sizes` trae el mismo producto en sus otros tamaños con la misma unidad.
 - `best_store_ids` contiene todas las tiendas chilenas empatadas con stock confirmado, en orden alfabético. Vacío si no hay.
 - `domestic_offers` y `international_offers` están separados; cada oferta tiene `available`, `status`, `status_label`, fechas
   de no confirmación y motivo de anomalía. No recomendar ofertas `stale`, `missing`, `suspect` o `out_of_stock`.
@@ -101,6 +104,9 @@ $19.990; 1999 USD son US$19,99. Nunca mezclar dólares y pesos al ordenar/compar
 - Cada precio condicionado expone `normal_price` para mostrar el precio ordinario de esa oferta sin tacharlo.
 - `rating` conserva tienda y cantidad de reseñas; la selección de la tarjeta usa el mínimo vigente del catálogo. No es una valoración propia.
 - `card_prefix`, `card_store_label`, `card_meta` y `has_deal` conservan los textos y umbral visual de las tarjetas originales.
+- `site.home.week` resume los cambios de precio de los últimos 7 días (`null` si no hay bajas que destacar).
+- `GET /cover?cat=` entrega la portada de una categoría (`kinds`, `brands`, `rows`). `GET /routine?piel=&presupuesto=&producto=` arma la rutina: `producto` se repite (hasta 5) con los ids que eligió la persona; sin `piel` solo trae las opciones.
+- `mini`, `nuevo`, `volvio` y `regalo` (`1`) son los filtros de `/minis`, `/novedades`, `/novedades/stock` y `/regalos`; `packs=todos` junta packs y sueltos y `orden=reciente` pone primero lo último. Cada producto trae `new_since` y `back_since` (día local o `null`).
 - `category_counts` entrega los conteos de categorías con búsqueda, marca y disponibilidad, como los chips del renderer Python.
 - La ficha añade `category_label`, `pack_size_warning` y `primary_offer_store_ids`, calculados en Python para preservar el breadcrumb,
   el aviso de tamaños y los enlaces superiores. `primary_offer_store_ids` puede incluir ofertas sin stock confirmado o extranjeras;

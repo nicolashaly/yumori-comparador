@@ -118,13 +118,22 @@ TYPES = [
     ("pads", "unos", ["pad", "pads"]),
 ]
 
+# Lo que se reconoce como producto para el cabello se precisa por su nombre (el primero que coincide gana); si nada calza, queda el tipo general.
+HAIR = "producto para el cabello"
+HAIR_TYPES = [
+    ("shampoo", "un", ["shampoo", "champu"]),
+    ("acondicionador", "un", ["conditioner", "acondicionador", "acondicionadora"]),
+    ("mascarilla o tratamiento capilar", "un", ["hair mask", "mask", "mascarilla", "treatment", "tratamiento", "pack"]),
+    ("aceite o sérum capilar", "un", ["oil", "aceite", "serum", "essence", "esencia", "ampoule", "ampolla", "ampollas", "tonic", "tonico"]),
+]
+
 GROUPS = {"facial": "Cuidado facial", "maquillaje": "Maquillaje", "cabello": "Cabello", "cuerpo": "Cuerpo y manos", "accesorios": "Accesorios"}
 KIND_GROUP = {
     **{k: "facial" for k in ("contorno de ojos", "protector solar", "parches", "mascarilla de noche", "mascarilla", "desmaquillante", "aceite limpiador",
                              "limpiador", "bálsamo", "tónico", "ampolla", "sérum", "esencia", "crema", "emulsión", "bruma", "exfoliante", "pads")},
     **{k: "maquillaje" for k in ("producto para cejas", "sombra o paleta", "delineador o máscara de pestañas", "rubor o iluminador", "base o cushion",
                                  "producto para labios", "producto para uñas")},
-    "producto para el cabello": "cabello", "producto para cuerpo o manos": "cuerpo", "fragancia": "cuerpo", "accesorio": "accesorios",
+    HAIR: "cabello", **{k: "cabello" for k, *_ in HAIR_TYPES}, "producto para cuerpo o manos": "cuerpo", "fragancia": "cuerpo", "accesorio": "accesorios",
 }
 
 # Rasgos de maquillaje (y de algunos faciales). Misma regla que los beneficios: 2 o más menciones en el texto, o estar en el nombre.
@@ -260,6 +269,9 @@ def attributes(name, text):
     `terms` son las palabras (español e inglés) que lo identifican, para que la búsqueda las entienda."""
     title, text = prepare(name, text)  # sin el nombre del tono: "Honey" de un tono no es miel
     hit = next(((label, art, phrases) for label, art, phrases in TYPES if mentions(title, phrases)), None)
+    if hit and hit[0] == HAIR:
+        exact = next((t for t in HAIR_TYPES if mentions(title, t[2])), None)
+        hit = (exact[0], exact[1], exact[2] + ["hair", "cabello"]) if exact else hit  # buscar "acondicionador" no trae los shampoos
     skin = [(label, phrases) for label, phrases in SKIN_TYPES if mentions(text, phrases)]
     if not skin and mentions(text, ALL_SKIN):
         skin = [("Todo tipo de piel", ALL_SKIN)]

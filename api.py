@@ -7,19 +7,22 @@ from contextlib import closing
 from datetime import datetime
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urlsplit, urlencode
+from urllib.parse import quote_plus, urlsplit, urlencode
 
-from catalog import PAGE_SIZE, INTL_STORES, DEAL_DAYS, DEAL_SHOW, DEAL_PCT, all_events, live_event, in_event, clp_estimate, event_for, local_day, store_name
+import basket
+import routine
+from catalog import PAGE_SIZE, INTL_STORES, DEAL_DAYS, DEAL_SHOW, WEEK_DAYS, DEAL_PCT, all_events, live_event, in_event, clp_estimate, event_for, local_day, store_name
 from db import BY_BRAND
-from describe import GROUPS, describe
+from describe import GROUPS, HAIR, describe
 from match import words
 from shipping import SHIPPING, REVIEWED
 import legal
 
 PREFIX = "/api/v1"
-SORTS = {"", "precio_asc", "precio_desc", "ahorro", "nombre", "descuento"}
+VIDEO_SITES = (("YouTube", "https://www.youtube.com/results?search_query="), ("TikTok", "https://www.tiktok.com/search?q="))  # solo enlaces: nada de ellos se carga en el sitio. YouTube va primero porque se puede buscar sin cuenta
+SORTS = {"", "precio_asc", "precio_desc", "ahorro", "nombre", "descuento", "precio_ml", "reciente"}
 PARAMS = {"q", "marca", "tienda", "orden", "cat", "tipo", "piel", "ing", "min", "max", "multi",
-          "oferta", "sinstock", "pagina", "packs", "seccion", "evento"}
+          "oferta", "sinstock", "pagina", "packs", "seccion", "evento", "mini", "nuevo", "volvio", "regalo"}
 
 
 def response(status, data):
@@ -60,8 +63,8 @@ def integer(value, default=None, maximum=1_000_000_000, minimum=0):
 def filters(qs):
     validate(qs, PARAMS, {"tienda", "tipo", "piel", "ing"})
     g = lambda key: qs.get(key, [""])[0].strip()
-    for key in ("multi", "oferta", "sinstock", "packs"):
-        if g(key) not in {"", "0", "1"}:
+    for key in ("multi", "oferta", "sinstock", "packs", "mini", "nuevo", "volvio", "regalo"):
+        if g(key) not in {"", "0", "1"} | ({"todos"} if key == "packs" else set()):
             raise ValueError("Los indicadores deben ser 0 o 1")
     section = g("seccion") or "asiatica"
     if section not in {"asiatica", "dermocosmetica", "todas"} or g("orden") not in SORTS:
@@ -71,15 +74,16 @@ def filters(qs):
     event = event_for(g("evento")) if g("evento") else None
     if g("evento") and not event:
         raise ValueError("Evento desconocido")
-    packs = g("packs") == "1"
+    packs = None if g("packs") == "todos" else g("packs") == "1"  # None: packs y sueltos juntos
     f = dict(brand=g("marca"), stores=qs.get("tienda", []), pmin=integer(g("min")), pmax=integer(g("max")),
              stock=g("sinstock") != "1", multi=g("multi") == "1", packs=packs,
              group=g("cat") if not packs else "", kinds=qs.get("tipo", []), skins=qs.get("piel", []),
              actives=qs.get("ing", []), deals=g("oferta") == "1",
-             section="" if section == "todas" or event else section, event=event)
+             section="" if section == "todas" or event else section, event=event,
+             mini=g("mini") == "1", new=g("nuevo") == "1", back=g("volvio") == "1", gift=g("regalo") == "1")
     if f["pmin"] is not None and f["pmax"] is not None and f["pmin"] > f["pmax"]:
         raise ValueError("El precio mínimo supera al máximo")
-    return g("q"), f, g("orden") or ("descuento" if event or f["deals"] else ""), integer(g("pagina"), 1, 100000, 1)
+    return g("q"), f, g("orden") or ("descuento" if event or f["deals"] else "reciente" if f["new"] or f["back"] else ""), integer(g("pagina"), 1, 100000, 1)
 
 
 def money(amount, currency):
@@ -111,6 +115,11 @@ def offer(o, cat, international=False):
     return data
 
 
+def unit_price(p):
+    value = p.unit_price
+    return {"price": money(round(value), "CLP"), "unit": p.net[1]} if value is not None else None
+
+
 def summary(p):
     # Las etiquetas de presentación son las mismas del renderer que se migra.
     from server import price_bits
@@ -121,7 +130,7 @@ def summary(p):
     return dict(id=p.id, path=f"/p/{p.id}", name=p.name, brand=p.brand, brand_slug=p.brand_slug, size=p.size,
                 card_prefix=prefix, card_store_label=stores_label,
                 card_meta=" · ".join(x for x in (("Pack mini" if p.small_format else "Pack") if p.is_pack else "", p.variant, p.size, "Miniatura" if p.mini else "", stores_label) if x),
-                has_deal=p.drop >= DEAL_PCT,
+                new_since=p.new_since, back_since=p.back_since, has_deal=p.drop >= DEAL_PCT, unit_price=unit_price(p),
                 variant=p.variant, section=p.section, is_pack=p.is_pack, mini=p.mini,
                 image=safe_url(p.image), image_alternatives=[u for u in map(safe_url, p.alts) if u],
                 display_price=money(p.display_price, "CLP") if p.display_price is not None else None,
@@ -163,6 +172,9 @@ def detail(p, cat):
                 # el precio más bajo con stock que vimos en una tienda chilena (Product.low, catalog.history_low); None sin historial suficiente
                 history_low=dict(price=money(p.low[0], "CLP"), store=p.low[1], store_name=store_name(p.low[1]), since_day=p.low[2],
                                  current=p.low[3]) if p.low else None,
+                # ¿es buen momento para comprar?: el mejor precio de hoy frente al habitual de nuestro historial (Product.timing)
+                timing=dict(verdict=p.timing, usual_price=money(p.usual[0], "CLP"), days=p.usual[1],
+                            percent=round((p.in_stock[0].price / p.usual[0] - 1) * 100)) if p.timing else None,
                 tracked_since=p.tracked_since,
                 # JSON-LD: EAN-13 (y UPC-12 con su cero) en 13 dígitos; un GTIN-14 de caja o pack no describe la unidad
                 gtin13=p.gtin[1:] if p.gtin and p.gtin[0] == "0" else None)
@@ -175,6 +187,10 @@ def detail(p, cat):
     data["pack_size_warning"] = bool(p.is_pack and (p.small_format or any(
         linked.size and p.pack_sizes.get(pid) and not same_size(p.pack_sizes[pid], linked.size)
         for pid in linked_ids if (linked := cat.by_id.get(pid)) is not None)))
+    sizes = [summary(s) for s in cat.sizes(p)]
+    lowest = min((s["unit_price"]["price"]["amount"] for s in sizes), default=None)
+    data["sizes"] = [dict(product=s, current=s["id"] == p.id, lowest_unit_price=s["unit_price"]["price"]["amount"] == lowest) for s in sizes]
+    data["videos"] = [dict(name=name, url=url + quote_plus(p.video_query)) for name, url in VIDEO_SITES] if p.video_query else []
     data["search_elsewhere"] = []
     if p.section == "dermocosmetica" and not p.is_pack:
         # Importación diferida: server importa api, y conserva el directorio existente.
@@ -275,6 +291,17 @@ def site(cat):
     return data
 
 
+def week_summary(cat):
+    """Lo que cambió en los precios esta semana (Catalog.week). None si no hay ninguna baja que valga la pena destacar."""
+    week = cat.week()
+    if not week["highlights"]:
+        return None
+    return dict(days=WEEK_DAYS, down=week["down"], up=week["up"], stores=[dict(name=store_name(s), count=n) for s, n in week["stores"][:2]],
+                highlights=[dict(store=o.store, store_name=store_name(o.store), count=len(rows), product=summary(p),
+                                 percent=round((1 - o.price / o.before) * 100), before=money(o.before, "CLP"), price=money(o.price, "CLP"))
+                            for rows in week["highlights"] for p, o in rows[:1]])
+
+
 def build_site(cat, hour):
     # productos con stock de cada marca, con la regla de Explorar (_match): el número que ve su página por defecto. El frontend deja
     # sin indexar y fuera del sitemap las marcas con muy pocos (lib/seo BRAND_MIN). Una marca es de una sola sección (section_of).
@@ -310,7 +337,7 @@ def build_site(cat, hour):
     live_total = cat.search(stock=True, section="", event=live)[1] if live else 0
     live_stores = {o.store for p in cat.products if not p.is_pack and p.event_drop(live) for o in p.offers if in_event(o, live)} if live_total else set()
     return {**metadata(cat), "categories": [dict(slug=slug, name=name, count=cat.facets(True)["groups"].get(slug, 0)) for slug, name in GROUPS.items()],
-            "home": dict(product_count=len(cat.products), store_count=len(shops),
+            "home": dict(product_count=len(cat.products), store_count=len(shops), week=week_summary(cat),
                 live_event_summary=dict(product_count=live_total, store_count=len(live_stores)) if live_total else None,
                 section_counts=dict(cat.section_counts), top_brands=[dict(slug=s, name=n, count=c) for s, n, c in cat.top_brands(10)],
                 spread=[summary(p) for p in cat.top_spread()], drops=[summary(p) for p in cat.drops()],
@@ -320,8 +347,58 @@ def build_site(cat, hour):
             # tipos de producto con stock, con el mismo número que muestra ?tipo= (listados indexables y sitemap)
             "kinds": {section: [dict(name=k, count=n) for k, n in sorted(c["tipo"].items(), key=lambda x: words(x[0])) if n]
                       for section, c in facets.items()},
+            # ingredientes destacados que mencionan las tiendas: mismo criterio, con el número de ?ing=
+            "actives": {section: [dict(name=k, count=n) for k, n in sorted(c["ing"].items(), key=lambda x: words(x[0])) if n]
+                        for section, c in facets.items()},
             "stores": {"asiatica": asia, "dermocosmetica": derm, "chile": chile, "international": intl}, "events": [event_for(slug) for slug in dict.fromkeys(ev["slug"] for ev in all_events())], "live_event": live_event(),
             "shipping_reviewed": REVIEWED, "legal": documents, "operator_missing_fields": legal.missing()}
+
+
+def cover(cat, group):
+    """Portada de una categoría: sus tipos de producto (con una foto), las marcas con más productos y hasta dos filas de productos con
+    novedades de precio o de catálogo. Todo con las reglas y los números del listado al que enlaza cada cosa."""
+    everything = [p for p in cat.products if cat._match(p, stock=True, group=group)]
+    everything.sort(key=lambda p: (-len(p.offers), words(p.name)))
+    kinds, used = [], set()
+    for kind, n in sorted(Counter(p.kind for p in everything if p.kind).items(), key=lambda x: (x[0] == HAIR, -x[1])):  # "otros", al final
+        face = next((p for p in everything if p.kind == kind and safe_url(p.image) and p.id not in used), None)
+        used |= {face.id} if face else set()
+        kinds.append(dict(name=kind, count=n, product=summary(face) if face else None))
+    names = {p.brand_slug: p.brand for p in everything if p.brand_slug != "sin-marca"}
+    brands = [dict(slug=s, name=names[s], count=n) for s, n in Counter(p.brand_slug for p in everything if p.brand_slug in names).most_common(6)]
+    rows = []
+    for key, sort, extra in (("ofertas", "descuento", dict(deals=True)), ("novedades", "reciente", dict(new=True)), ("diferencia", "ahorro", dict(multi=True))):
+        items, total = cat.search(stock=True, group=group, sort=sort, **extra)
+        seen = Counter()
+        varied = [p for p in items if (seen.update([p.brand_slug]) or seen[p.brand_slug] <= 2)][:4]  # que una sola marca no llene la fila
+        if len(varied) == 4:
+            rows.append(dict(key=key, total=total, items=[summary(p) for p in varied]))
+    return dict(category=group, kinds=kinds, brands=brands, rows=rows[:2])
+
+
+def routine_plan(cat, skin, budget, pinned):
+    """La rutina (routine.build) con lo que explica cada elección."""
+    def step(p):
+        return dict(product=summary(p), skin_named=routine.SKINS[skin] in p.skin, stores_in_stock=len({o.store for o in p.in_stock}))
+    steps = [dict(slug=slug, name=name, choice=step(p) if p else None, alternatives=[step(x) for x in others])
+             for slug, name, p, others in routine.build(cat.products, skin, budget, pinned)] if skin else []
+    total = sum(s["choice"]["product"]["display_price"]["amount"] for s in steps if s["choice"])
+    return dict(skin=skin or None, skins=[dict(slug=k, name=v) for k, v in routine.SKINS.items()], budget=money(budget, "CLP"),
+                budgets=[money(b, "CLP") for b in routine.BUDGETS], steps=steps, total=money(total, "CLP"))
+
+
+def basket_plans(products, zone):
+    """Opciones para comprar la lista (basket.plans) con el despacho y los enlaces de cada tienda."""
+    ref = lambda p: dict(id=p.id, name=p.name, brand=p.brand, size=p.size, variant=p.variant)
+    found, unavailable = basket.plans(products, zone)
+    return dict(zone=zone, shipping_reviewed=REVIEWED, unavailable=[ref(p) for p in unavailable], plans=[dict(
+        stores=[dict(store=s["store"], store_name=store_name(s["store"]), subtotal=money(s["subtotal"], "CLP"),
+                     shipping_status=s["shipping_status"], shipping_cost=money(s["shipping"], "CLP") if s["shipping"] is not None else None,
+                     to_free_shipping=money(s["to_free"], "CLP") if s["to_free"] is not None else None,
+                     shipping=shipping(s["store"]), items=[dict(ref(p), price=money(o.price, "CLP"), url=safe_url(o.url)) for p, o in s["items"]])
+                for s in plan["stores"]],
+        products_total=money(plan["products_total"], "CLP"), total=money(plan["total"], "CLP"),
+        unknown_shipping=[store_name(s) for s in plan["unknown_shipping"]], missing=[ref(p) for p in plan["missing"]]) for plan in found])
 
 
 def history(p, db_path, page, limit):
@@ -355,6 +432,17 @@ def sitemap_products(cat, db_path):
     return out
 
 
+def resolve_ids(cat, qs, allowed, maximum):
+    """`ids` separados por coma -> {id pedido: id vigente o None si ya no existe}."""
+    if set(qs) - allowed or any(len(v) > 1 for v in qs.values()):
+        raise ValueError("Parámetros desconocidos o repetidos")
+    raw = qs.get("ids", [""])[0]
+    ids = raw.split(",") if raw else []
+    if len(ids) > maximum or any(not re.fullmatch(r"[0-9a-f]{10}", pid) for pid in ids):
+        raise ValueError(f"Se permiten hasta {maximum} identificadores de producto válidos")
+    return {pid: cat.resolve(pid) for pid in ids}
+
+
 def route(cat, path, qs, db_path):
     """Mismo tuple de transporte que server.route; no requests externos ni escrituras."""
     try:
@@ -365,16 +453,30 @@ def route(cat, path, qs, db_path):
             validate(qs, set())
             return response(200, {**metadata(cat), "products": sitemap_products(cat, db_path)})
         if path == PREFIX + "/favorites":
-            if set(qs) - {"ids"} or len(qs.get("ids", [])) > 1:
-                raise ValueError("Parámetros desconocidos o repetidos")
-            raw = qs.get("ids", [""])[0]
-            ids = raw.split(",") if raw else []
-            if len(ids) > 100 or any(not re.fullmatch(r"[0-9a-f]{10}", pid) for pid in ids):
-                raise ValueError("Se permiten hasta 100 identificadores de producto válidos")
-            resolutions = {pid: cat.resolve(pid) for pid in ids}
+            resolutions = resolve_ids(cat, qs, {"ids"}, 100)
             canonical = dict.fromkeys(pid for pid in resolutions.values() if pid)
             return response(200, {**metadata(cat), "items": [summary(cat.by_id[pid]) for pid in canonical],
                                   "resolutions": resolutions, "missing_ids": [pid for pid, value in resolutions.items() if not value]})
+        if path == PREFIX + "/basket":
+            resolutions = resolve_ids(cat, qs, {"ids", "zona"}, basket.MAX_ITEMS)
+            zone = qs.get("zona", ["rm"])[0]
+            if zone not in basket.ZONES:
+                raise ValueError("Zona desconocida")
+            products = [cat.by_id[pid] for pid in dict.fromkeys(filter(None, resolutions.values()))]
+            return response(200, {**metadata(cat), **basket_plans(products, zone)})
+        if path == PREFIX + "/cover":
+            validate(qs, {"cat"})
+            group = qs.get("cat", [""])[0]
+            if group not in GROUPS:
+                raise ValueError("Categoría desconocida")
+            return response(200, {**metadata(cat), **cover(cat, group)})
+        if path == PREFIX + "/routine":
+            validate(qs, {"piel", "presupuesto", "producto"}, {"producto"})
+            skin, pinned = qs.get("piel", [""])[0], qs.get("producto", [])
+            if skin and skin not in routine.SKINS or len(pinned) > len(routine.STEPS):
+                raise ValueError("Rutina desconocida")
+            budget = integer(qs.get("presupuesto", [""])[0], routine.BUDGETS[1], 1_000_000, 1)
+            return response(200, {**metadata(cat), **routine_plan(cat, skin, budget, pinned)})
         if path == PREFIX + "/suggestions":
             validate(qs, {"q"})
             q = qs.get("q", [""])[0].strip()[:100]
@@ -392,11 +494,11 @@ def route(cat, path, qs, db_path):
             other = "asiatica" if f["section"] == "dermocosmetica" else "dermocosmetica"
             other_total = cat.search(q, stock=f["stock"], section=other)[1] if q and not f["packs"] and not f["event"] and f["section"] else 0
             packs_total = (cat.search(q, f["brand"], stock=f["stock"], packs=True, section=f["section"], event=f["event"])[1]
-                           if not f["packs"] and (q or f["brand"] or f["event"]) else 0)
+                           if f["packs"] is False and (q or f["brand"] or f["event"]) else 0)
             return response(200, {**metadata(cat), "items": [summary(p) for p in items], "total": total,
                                   "page": page, "page_size": PAGE_SIZE, "pages": max(1, -(-total // PAGE_SIZE)),
                                   "facets": {k: dict(sorted(v.items())) for k, v in facets.items()},
-                                  "category_counts": dict(cat.counts(q, brand=f["brand"], stock=f["stock"], section=f["section"], event=f["event"])["cat"]),
+                                  "category_counts": dict(cat.counts(q, **{k: f[k] for k in ("brand", "stock", "section", "event", "packs", "mini", "new", "back", "gift")})["cat"]),
                                   "related_counts": {"packs": packs_total, "other_section": other_total},
                                   "overview": {"stores": overview["stores"],
                                                "min_price": money(overview["min_price"], "CLP") if overview["min_price"] is not None else None},

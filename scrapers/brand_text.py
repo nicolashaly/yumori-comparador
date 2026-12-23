@@ -6,7 +6,7 @@ y no tocan el matching de precios ni los ids de producto. describe.py nunca copi
 
 Dominios verificados el 2026-10-04: título "Official", empresa y redes oficiales de la marca (y misshaus.com por búsqueda web). Todos son
 Shopify y su robots.txt permite /products.json. Se descartaron Rom&nd, Lily by Red y Elizavecca (`Disallow: /`), Apivita (403) y las marcas
-con sitio solo en coreano, que describe.py no entiende (ver docs/scraping/stores.md).
+con sitio solo en coreano, que describe.py no entiende.
 """
 import time
 from datetime import datetime, timedelta, timezone
@@ -29,7 +29,7 @@ def shopify_texts(domain, vendor=None):
     """Un registro por producto con descripción (body_html en texto plano), desde /products.json."""
     page = 1
     while True:
-        products = get(f"https://{domain}/products.json?limit=250&page={page}")["products"]
+        products = get(f"https://{domain}/products.json?limit=250&page={page}", sign=True)["products"]
         if not products:
             return
         for p in products:

@@ -29,12 +29,13 @@ async function pages(): Promise<Entry[]> {
   if (!data) return [];
   const q = (base: string, key: string, value: string) => listingPath(base, { [key]: value });  // /marcas/cosrx, /tipos/serum…
   const derm = data.home.section_counts.dermocosmetica > 0;
-  const paths = ['/', '/explorar', '/ofertas', '/packs', '/marcas', '/tiendas', '/bot', ...(LEGAL_VISIBLE ? Object.keys(data.legal).map(slug => `/${slug}`) : []),
+  const paths = ['/', '/explorar', '/ofertas', '/packs', '/minis', '/regalos', '/novedades', '/novedades/stock', '/rutina', '/marcas', '/tiendas', '/bot', ...(LEGAL_VISIBLE ? Object.keys(data.legal).map(slug => `/${slug}`) : []),
     ...(data.live_event ? [`/${data.live_event.slug}`] : []), ...[...REPORTS.keys()].map(reportPath),
     ...data.categories.filter(c => c.count).map(c => q('/explorar', 'cat', c.slug)),
     ...data.brands.asiatica.filter(b => b.slug !== 'sin-marca' && b.in_stock >= BRAND_MIN).map(b => q('/explorar', 'marca', b.slug)),
     ...data.kinds.asiatica.filter(k => k.count >= KIND_MIN).map(k => q('/explorar', 'tipo', k.name)),
-    ...(derm ? ['/dermocosmetica', ...data.brands.dermocosmetica.filter(b => b.slug !== 'sin-marca' && b.in_stock >= BRAND_MIN).map(b => q('/dermocosmetica', 'marca', b.slug)),
+    '/ingredientes', ...data.actives.asiatica.filter(a => a.count >= KIND_MIN).map(a => q('/explorar', 'ing', a.name)),
+    ...(derm ? ['/dermocosmetica', ...data.actives.dermocosmetica.filter(a => a.count >= KIND_MIN).map(a => q('/dermocosmetica', 'ing', a.name)), ...data.brands.dermocosmetica.filter(b => b.slug !== 'sin-marca' && b.in_stock >= BRAND_MIN).map(b => q('/dermocosmetica', 'marca', b.slug)),
       ...data.kinds.dermocosmetica.filter(k => k.count >= KIND_MIN).map(k => q('/dermocosmetica', 'tipo', k.name))] : [])];
   return paths.map(url => ({ url: abs(url) }));
 }

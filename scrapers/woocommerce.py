@@ -8,7 +8,7 @@ from scrapers.http import DELAY, get
 
 def woocommerce(domain, extra="", delay=DELAY):
     """extra: filtros de la API que se agregan a la URL ("&category=1450", para tiendas con mucho más que cosmética). delay: pausa entre páginas."""
-    # ponytail: un listing por producto; en productos variables se toma el precio base, no cada variación
+    # límite: un listing por producto; en productos variables se toma el precio base, no cada variación
     per_page, page = 100, 1
     while True:
         products = get(f"https://{domain}/wp-json/wc/store/v1/products?per_page={per_page}&page={page}{extra}")

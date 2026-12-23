@@ -58,3 +58,35 @@ export function commitFavorites(storage, before, after) {
   storage.setItem(KEY, JSON.stringify(validateIds(after)));
   return true;
 }
+
+// Precio de cada favorito al guardarlo: { id: { price, ts } }. Va aparte de la lista: si se daña o se pierde, los favoritos siguen intactos.
+// shortcut: si el matching cambia un id, ese producto vuelve a contar desde la visita siguiente; pasar las resoluciones aquí si molesta.
+export const PRICE_KEY = 'yumori:fav:precio';
+// Solo precios chilenos confirmados y con stock: una estimación también se mueve con el dólar.
+export function trackable(p) {
+  return p.display_price_confirmed && !p.display_is_estimate && p.display_price?.currency === 'CLP' ? p.display_price.amount : null;
+}
+function readPrices(storage) {
+  try {
+    const value = JSON.parse(storage.getItem(PRICE_KEY));
+    return Object.fromEntries(Object.entries(value ?? {}).filter(([id, m]) => ID.test(id) && Number.isInteger(m?.price) && m.price > 0 && !Number.isNaN(Date.parse(m.ts))));
+  } catch { return {}; }
+}
+function writePrices(storage, prices) {
+  try { storage.setItem(PRICE_KEY, JSON.stringify(prices)); } catch { /* sin espacio: solo se pierde la comparación */ }
+}
+export function rememberPrice(storage, id, price, ts) {
+  const { [id]: _, ...rest } = readPrices(storage);
+  writePrices(storage, price ? { ...rest, [id]: { price, ts } } : rest);
+}
+// Al abrir Favoritos: conserva lo anotado, anota lo que falta y olvida lo que ya no está en la lista.
+export function trackPrices(storage, items, ts) {
+  const saved = readPrices(storage);
+  const next = Object.fromEntries(items.flatMap(p => saved[p.id] ? [[p.id, saved[p.id]]] : trackable(p) ? [[p.id, { price: trackable(p), ts }]] : []));
+  writePrices(storage, next);
+  return next;
+}
+export function priceChange(mark, p) {
+  const now = trackable(p);
+  return mark && now && now !== mark.price ? { amount: now - mark.price, ts: mark.ts } : null;
+}

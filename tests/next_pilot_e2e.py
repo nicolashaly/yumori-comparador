@@ -309,6 +309,20 @@ def verify(origin, api_origin, pid, alias):
     # /ofertas: su propia dirección, indexable y con canónica limpia; los enlaces del inicio llevan ahí.
     html = get(origin + "/ofertas")[1]
     assert "noindex" not in robots(Document(html)) and re.search(r'<link rel="canonical" href="[^"]*/ofertas"', html), "ofertas"
+    status, html = get(origin + "/rutina")[:2]
+    assert status == 200 and "noindex" not in robots(Document(html)) and 'id="pasos"' not in html and "guide-note" in html, "rutina"
+    html = get(origin + "/rutina?piel=seca&presupuesto=50000")[1]
+    assert 0 < html.find('class="guide-note"') < html.find('id="pasos"') and "noindex" in robots(Document(html)), "rutina con piel"
+    assert "kind-tiles" in get(origin + "/categorias/maquillaje")[1] and "kind-tiles" not in get(origin + "/categorias/facial")[1]
+    status, html = get(origin + "/comparar")[:2]
+    assert status == 200 and "noindex" in robots(Document(html)) and 'class="compare"' not in html, "comparar"
+    pids = list(dict.fromkeys(re.findall(r'data-product-id="([0-9a-f]{10})"', get(origin + "/explorar")[1])))[:2]
+    html = get(origin + "/comparar?" + "&".join(f"producto={pid}" for pid in [*pids, "0" * 10, "x"]))[1]
+    assert re.findall(r'<th scope="col"[^>]*data-product-id="([0-9a-f]{10})"', html) == pids and "ya no aparece" in html, "comparar con productos"
+    for path in ("/minis", "/regalos", "/novedades", "/novedades/stock"):
+        status, html = get(origin + path)[:2]
+        assert status == 200 and "noindex" not in robots(Document(html)) and re.search(rf'<link rel="canonical" href="[^"]*{path}"', html), path
+        assert "noindex" in robots(Document(get(origin + path + "?cat=facial")[1])), path
     listing = json.loads(get(api_origin + "/api/v1/products?sinstock=1&packs=0&seccion=asiatica&q=unavailable")[1])
     out = next(p for p in listing["items"] if "Unavailable Cream" in p["name"])
     assert lds(get(origin + f"/p/{out['id']}")[1]) == ["BreadcrumbList"], out

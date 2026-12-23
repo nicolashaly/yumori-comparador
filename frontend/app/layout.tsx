@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import './original.css';
 import './style.css';
 import SiteHeader from './site-header';
@@ -30,11 +31,12 @@ function FooterLinks({ data }: { data: NonNullable<Awaited<ReturnType<typeof sit
     {column('Categorías', data.categories.filter(c => c.count).map(c => [listingPath('/explorar', { cat: c.slug }), c.name]))}
     {column('Tipos de producto', kinds.map(k => [listingPath('/explorar', { tipo: k.name }), cap(k.name)]))}
     {column('Marcas', [...data.home.top_brands.slice(0, 8).map(b => [listingPath('/explorar', { marca: b.slug }), b.name] as [string, string]), ['/marcas', 'Todas las marcas']])}
-    {column('Yumori', [['/explorar', 'Explorar'], ['/ofertas', 'Ofertas'], ['/packs', 'Packs'], ...(data.home.section_counts.dermocosmetica > 0 ? [['/dermocosmetica', 'Dermocosmética'] as [string, string]] : []), ['/tiendas', 'Tiendas'], ...[...REPORTS.values()].map(r => [reportPath(r.slug), `Informe ${r.event.name} ${r.event.start.slice(0, 4)}`] as [string, string]), ['/bot', 'YumoriBot']])}
+    {column('Yumori', [['/explorar', 'Explorar'], ['/ofertas', 'Ofertas'], ['/novedades', 'Novedades'], ['/packs', 'Packs'], ['/minis', 'Minis'], ['/regalos', 'Regalos'], ['/rutina', 'Arma tu rutina'], ['/comparar', 'Comparar productos'], ...(data.home.section_counts.dermocosmetica > 0 ? [['/dermocosmetica', 'Dermocosmética'] as [string, string]] : []), ['/tiendas', 'Tiendas'], ...[...REPORTS.values()].map(r => [reportPath(r.slug), `Informe ${r.event.name} ${r.event.start.slice(0, 4)}`] as [string, string]), ['/bot', 'YumoriBot']])}
   </nav>;
 }
 export default async function Layout({ children }: { children: React.ReactNode }) {
   const data = await site().catch(() => null);
   const stamp = data?.catalog_last_update;
-  return <html lang="es-CL"><body><div className="sakura" aria-hidden="true" /><a className="skip" href="#main">Saltar al contenido</a><SiteHeader data={data} /><main id="main" tabIndex={-1}>{children}</main><footer><div className="container">{data && <FooterLinks data={data} />}<p>Yumori compara precios de tiendas chilenas y del extranjero; no vende productos. {stamp && <>Precios revisados por última vez el <time dateTime={stamp}>{new Intl.DateTimeFormat('es-CL', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Santiago' }).format(new Date(stamp))}</time>. </>}Confirma siempre el precio y el stock en la tienda antes de comprar.</p>{LEGAL_VISIBLE && <nav className="legal-links" aria-label="Información legal"><a href="/privacidad">Privacidad</a><a href="/terminos">Términos</a><a href="/cookies">Cookies</a></nav>}{gaId && <Analytics id={gaId} legal={LEGAL_VISIBLE} />}</div></footer></body></html>;
+  const nonce = (await headers()).get('Content-Security-Policy')?.match(/'nonce-([^']+)'/)?.[1];
+  return <html lang="es-CL" suppressHydrationWarning>{/* theme.js pone data-theme antes de que React arranque */}<head><script src="/static/theme.js" nonce={nonce} suppressHydrationWarning /></head><body><div className="sakura" aria-hidden="true" /><a className="skip" href="#main">Saltar al contenido</a><SiteHeader data={data} /><main id="main" tabIndex={-1}>{children}</main><footer><div className="container">{data && <FooterLinks data={data} />}<p>Yumori compara precios de tiendas chilenas y del extranjero; no vende productos. {stamp && <>Precios revisados por última vez el <time dateTime={stamp}>{new Intl.DateTimeFormat('es-CL', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Santiago' }).format(new Date(stamp))}</time>. </>}Confirma siempre el precio y el stock en la tienda antes de comprar.</p>{LEGAL_VISIBLE && <nav className="legal-links" aria-label="Información legal"><a href="/privacidad">Privacidad</a><a href="/terminos">Términos</a><a href="/cookies">Cookies</a></nav>}{gaId && <Analytics id={gaId} legal={LEGAL_VISIBLE} />}</div></footer></body></html>;
 }

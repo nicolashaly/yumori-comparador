@@ -66,7 +66,7 @@ def brand_url(slug, code, pn):
 
 YESSTYLE_TOP = 40  # marcas de nuestro catálogo que se buscan en YesStyle (las de más productos)
 YESSTYLE_MAX_PAGES = 1  # 100 productos por página (los más vendidos). Cloudflare corta tras ~6 solicitudes por corrida:
-# con 1 página por marca entran ~6 marcas por corrida en vez de 2 (más marcas, menos profundidad; decisión del usuario)
+# con 1 página por marca entran ~6 marcas por corrida en vez de 2 (más marcas, menos profundidad)
 YESSTYLE_MAX_BRANDS = 4  # marcas por corrida. Con 45 s de pausa, el 429 llegaba siempre en la 7.ª solicitud (sitemap + 5 marcas, a diario del 2026-09-21
 # al 2026-10-05): se para antes, con margen, para no llegar nunca al bloqueo. La rotación por antigüedad cubre las 40 marcas en ~10 corridas.
 YESSTYLE_DELAY = 90  # segundos entre páginas (era 45). Antes: con 1 s y ~15 s respondió 429; con 20 s aguantó 6 páginas (~2 min)

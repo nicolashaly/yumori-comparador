@@ -14,7 +14,7 @@ const SECTIONS = {
 type Base = keyof typeof SECTIONS;
 type Props = { searchParams: Promise<Query> };
 
-// /explorar y /dermocosmetica: la forma vieja de una marca, tipo o categoría sola (?marca=cosrx) redirige con 308 a su ruta limpia.
+// /explorar y /dermocosmetica: la forma vieja de una marca, tipo, categoría o ingrediente solo (?marca=cosrx) redirige con 308 a su ruta limpia.
 export function sectionListing(base: Base) {
   const { title, forced, meta } = SECTIONS[base];
   return {
@@ -30,7 +30,7 @@ export function sectionListing(base: Base) {
 // /marcas/cosrx, /tipos/protector-solar, /dermocosmetica/categorias/facial…: el listado de la sección con ese parámetro puesto.
 // Una marca, tipo o categoría que no existe es un 404. Sin catálogo (API caída) se usa el slug tal cual: Explorer muestra el error
 // y listingMeta pone noindex, así una caída no se ve como 404 para los buscadores.
-export function cleanListing(base: Base, key: 'marca' | 'tipo' | 'cat') {
+export function cleanListing(base: Base, key: 'marca' | 'tipo' | 'cat' | 'ing') {
   const { section, title, forced, meta } = SECTIONS[base];
   type Clean = Props & { params: Promise<{ slug: string }> };
   const withValue = async ({ params, searchParams }: Clean): Promise<Query> => {
@@ -38,7 +38,7 @@ export function cleanListing(base: Base, key: 'marca' | 'tipo' | 'cat') {
     const value = !data ? slug
       : key === 'marca' ? data.brands[section].some(b => b.slug === slug) && slug
       : key === 'cat' ? data.categories.some(c => c.slug === slug) && slug
-      : data.kinds[section].find(k => slugify(k.name) === slug)?.name;
+      : (key === 'ing' ? data.actives : data.kinds)[section].find(k => slugify(k.name) === slug)?.name;
     if (!value) notFound();
     return { ...await searchParams, [key]: value };
   };

@@ -146,7 +146,7 @@ FARMALOOP = "https://www.farmaloop.cl"
 FARMALOOP_DELAY = 10
 MIN_MONTHS = 6  # vencimiento mínimo del lote cuyo precio se muestra (ver el docstring del módulo)
 FARMALOOP_PAGES = ["/categoria/dermocosmetica/", *(f"/categoria/dermocosmetica/{s}/" for s in
-                                                  ("rostro", "proteccion-solar", "cuerpo", "capilar", "infantil", "belleza"))]
+                                                  ("rostro", "proteccion-solar", "cuerpo", "capilar", "infantil"))]  # "belleza" se quitó el 2026-12-23: responde 404
 # Lo que Farmaloop mezcla en Dermocosmética y es medicamento (principio activo en el nombre), además de NOT_COSMETICS y de la receta.
 MEDICINE = re.compile(r"\b(?:ketoconazol|minoxidil|alopek|tricoxane|clotrimazol|hidrocortisona|betametasona|clobetasol|adapaleno|tretino[ií]na|"
                       r"soluci[oó]n t[oó]pica)\b", re.I)

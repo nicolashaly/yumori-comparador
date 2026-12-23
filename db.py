@@ -19,7 +19,8 @@ RETIRED = {"kosmeticos.cl", "kbelleza.cl", "bellezacoreana.cl", "www.stylevana.c
 # Tiendas en pausa: la corrida completa y ratings.py no las piden, pero siguen visibles como "Sin conexión" (Catalog.stale).
 # `python scrape.py <dominio>` aún las lee a mano. Las 11 tiendas Shopify pausadas por 429 (2026-10-22) volvieron el 2026-11-24,
 # leídas una por una y firmadas sin un solo 429 (ADR-010).
-PAUSED = set()
+# YesStyle: 403 en todo el sitio desde el 2026-10-30, incluso robots.txt; en pausa desde el 2026-12-21 hasta tener permiso o su feed de afiliados.
+PAUSED = {"www.yesstyle.com"}
 
 
 SCHEMA = """

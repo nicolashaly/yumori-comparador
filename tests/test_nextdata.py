@@ -112,7 +112,7 @@ def test_farmaloop_brand_from_name_or_laboratory_and_title_without_brand():
     assert by["159477"]["vendor"] is None  # CeraVe no aparece ni en el nombre ni en el laboratorio: sin marca, no se inventa
 
 
-def test_farmaloop_run_reads_seven_pages_and_dedupes():
+def test_farmaloop_run_reads_six_pages_and_dedupes():
     asked = []
 
     def fake_get(url, tries=3, text=False):
@@ -125,7 +125,7 @@ def test_farmaloop_run_reads_seven_pages_and_dedupes():
         items = list(nd.farmaloop("www.farmaloop.cl"))
     finally:
         nd.get, nd.time.sleep, nd.log = saved
-    assert len(asked) == 7 and len({i["ext_id"] for i in items}) == len(items)
+    assert len(asked) == 6 and len({i["ext_id"] for i in items}) == len(items)
     assert all("/productos" not in u and "?" not in u for u in asked)  # nunca una ficha ni un parámetro de página
 
 

@@ -9,6 +9,9 @@ Sitio que compara precios de skincare y cosmética asiática en unas 20 tiendas 
 - Un bot revisa los precios de cada tienda todos los días.
 - Agrupa el mismo producto aunque cada tienda lo escriba distinto, y muestra dónde está más barato.
 - Guarda el historial de precios, así una "oferta" se mide contra lo que costaba antes y no contra el precio tachado de la tienda.
+- Calcula dónde conviene comprar una lista de favoritos, repartida en 1, 2 o 3 tiendas y con el despacho estimado.
+- Compara el precio por ml entre tamaños y dice si hoy es buen momento para comprar, según el historial.
+- Tiene un comparador lado a lado, una guía para armar una rutina por tipo de piel y presupuesto, y enlaces para buscar cada producto en video.
 - Respeta las reglas de cada sitio: revisa el `robots.txt`, se identifica con un User-Agent honesto, deja de pedir si la tienda lo bloquea y nunca intenta evadir un bloqueo.
 - En las tiendas Shopify, el bot firma sus peticiones con Web Bot Auth (Ed25519), como pide Shopify a los bots.
 - Junta con ayuda de la API de Claude los productos que las reglas de texto no logran agrupar (ver más abajo).
@@ -31,6 +34,8 @@ Sitio que compara precios de skincare y cosmética asiática en unas 20 tiendas 
 | `llm_match/`, `eval/` | Emparejamiento asistido por la API de Claude y su evaluación |
 | `db.py` | Esquema de la base y migraciones |
 | `catalog.py` | Catálogo, búsqueda, filtros y ofertas |
+| `basket.py`, `shipping.py` | Mejor combinación de tiendas para una lista, con despacho |
+| `routine.py` | Rutina sugerida por tipo de piel y presupuesto |
 | `api.py`, `server.py` | API JSON y servidor |
 | `frontend/` | Sitio en Next.js |
 | `tests/` | Pruebas |

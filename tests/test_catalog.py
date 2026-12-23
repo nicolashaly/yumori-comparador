@@ -1,9 +1,10 @@
 import sys
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # módulos de la raíz
 
-from catalog import Catalog, clean, clp_estimate
+from catalog import Catalog, clean, show_name, clp_estimate
 from match import clp
 from db import connect, save
 
@@ -29,6 +30,17 @@ def test_grouping_and_display():
     assert (p.brand, p.name, p.size) == ("Cosrx", "Advanced Snail 96 Mucin Power Essence", "100 ml")
     assert [(o.store, o.price) for o in p.offers] == [("b.cl", 27000), ("a.cl", 28900), ("c.cl", 25000)]  # sin stock al final
     assert p.min_price == 27000 and p.image == "https://img/1.jpg" and p.offers[0].rating == 4.6
+
+
+def test_net_content_only_when_the_size_is_the_whole_purchase():
+    from catalog import net_content
+    ok = lambda title, sizes=("50ml",), kind="crema": net_content(sizes, [title], kind)
+    assert ok("Toner 50ml") == ok("Crema x 50 ml") == ok("Crema SPF 20 x50ml") == ok("Hyaluron 3x Effect 50ml") == ok("Normaderm 3 en 1 x 50ml") == (50.0, "ml")
+    assert ok("Balm 4.3 g", ("4.3g",)) == (4.3, "g")
+    for title in ("Crema 50ml x2", "Mascarilla 2x50ml", "Agua Termal 50ml 2 un", "Shot 50ml x 10ea", "Ampoule 6 unidades x 50ml", "10 Sobres de 50ml"):
+        assert ok(title) is None, title
+    assert ok("Toner", ()) is None and ok("Kit 50ml + 30ml", ("30ml", "50ml")) is None and ok("Toner Pad 50ml", kind="pads") is None and ok("Bar 1oz", ("1oz",)) is None
+    assert net_content(("50ml",), ["Crema 50ml", "Crema 50ml X2"]) is None  # basta que una tienda diga que son varias
 
 
 def test_search_and_filters():
@@ -374,6 +386,39 @@ def categories_catalog():
         item(4, "Agotado Cream 50ml", 9000, vendor="Anua", available=0),
     ])
     return Catalog(db)
+
+
+def test_gift_cards_and_app_gifts_are_not_products():
+    db = connect(":memory:")
+    names = ["Gift Card $50.000 (Exclusivo online)", "Rakuen E-Giftcard 🎁", "Tarjeta de Regalo: WITH LOVE BOM BOM", "Hand Cream Gift Set", "Lip Tint + Limited Gift"]
+    app_gift = dict(item(9, "Spot Cream 15ml (100% off)", 12900), url="https://a.cl/products/spot-cream-15ml-sca_clone_freegift")  # regalo de la app BOGOS (Arumi)
+    save(db, "a.cl", [item(n, name, 20000) for n, name in enumerate(names)] + [app_gift])
+    assert sorted(p.name for p in Catalog(db).products) == ["Hand Cream Gift Set", "Lip Tint + Limited Gift"]
+
+
+def test_video_query_uses_the_most_common_store_name():
+    from catalog import video_query
+    titles = ["Aceite limpiador ligero centella skin1004 200ml", "Madagascar Centella Light Cleansing Oil 200ml", "SKIN1004 Madagascar Centella Light Cleansing Oil"]
+    assert video_query(titles, "SKIN1004", "200 ml") == "SKIN1004 Madagascar Centella Light Cleansing Oil"
+    assert video_query(["Rom&nd Better Than Cheek [VENCIMIENTO PRÓXIMO]"], "Rom&nd", "") == "Rom&nd Better Than Cheek"
+    assert video_query(["Centella Cream", "Crema centella"], "Mixsoon", "") == "Mixsoon Centella Cream"  # empate: el primero (tienda internacional)
+    assert video_query(["Crema Eucerin Aquaphor"], "Eucerin", "") == "Crema Eucerin Aquaphor"  # ya trae la marca
+    assert video_query(["Oligo Hyaluronic Acid Pad 60pcs - pads tonificantes con extractos"], "the lab", "") == "the lab Oligo Hyaluronic Acid Pad 60pcs"
+    assert video_query(["Dr Althea Aqua Marine Serum"], "Dr. Althea", "").count("Althea") == 1
+
+
+def test_store_test_items_are_not_products():
+    db = connect(":memory:")
+    save(db, "a.cl", [item(1, "prueba de sistemas $1", 350), item(2, "Producto de prueba", 1000), item(3, "Parche de Prueba Centella 10ml", 5000), item(4, "Blue Comforting Duo Test", 5700)])
+    assert sorted(p.name for p in Catalog(db).products) == ["Blue Comforting Duo Test", "Parche de Prueba Centella"]
+
+
+def test_show_name():
+    assert show_name("crema centella skin1004", "SKIN1004") == "Crema centella"
+    assert show_name("Pads by Skin1004", "SKIN1004") == "Pads by Skin1004"
+    assert show_name("Mascarilla SKIN1004", "SKIN1004") == "Mascarilla SKIN1004"  # sola no diría qué es
+    assert show_name("iUnik Serum", "") == "iUnik Serum"
+    assert show_name("Sérum Vitamina C", "Arencia") == "Sérum Vitamina C"
 
 
 def test_clean():
@@ -943,6 +988,7 @@ def test_dermocosmetica_section_and_card_price_render():
         _, derm_q = server.explore(cat, {"q": ["snail"]}, section=server.DERM)
         assert "Hay 1 producto de belleza asiática que coincide." in derm_q and 'href="/explorar?q=snail"' in derm_q
         save(db, farm, [item(7, "Eucerin Snail Repair Cream 50ml", 15000, vendor="Eucerin")])  # ahora "snail" está en las dos secciones
+        db.execute("UPDATE listing SET last_seen=(SELECT MAX(last_seen) FROM listing)")  # misma lectura: si cambia el segundo entre los dos save(), lo anterior parecería retirado
         both = Catalog(db)
         _, asian_both = server.explore(both, {"q": ["snail"]})
         assert "También hay 1 producto de dermocosmética que coincide · " in asian_both and "Hay 1 producto" not in asian_both  # con resultados, una línea chica
@@ -1076,20 +1122,21 @@ def test_black_friday_is_computed_every_year_and_pages_pick_the_right_edition():
         catalog.EVENTS[:] = old
 
 
+@mock.patch.dict("shipping.SHIPPING", {"revisada.cl": dict(desde=3990, gratis=59990, donde="todo Chile", fuente="https://revisada.cl/")})
 def test_shipping_is_shown_as_store_info_never_added_to_the_price():
     import server
     from shipping import SHIPPING
-    assert server.shipping_text("sokobox.cl").startswith("Despacho desde $3.990 · gratis sobre $59.990 en todo Chile")
+    assert server.shipping_text("revisada.cl").startswith("Despacho desde $3.990 · gratis sobre $59.990 en todo Chile")
     assert server.shipping_text("unniebeauty.cl") == "El costo se calcula al pagar (Starken o Bluexpress)"  # sin montos: solo su nota
     assert server.shipping_text("no-revisada.cl") == ""  # no revisada: no se muestra nada (no se inventa)
     db = connect(":memory:")
-    save(db, "sokobox.cl", [item(1, "Anua Heartleaf Toner 250ml", 20000, vendor="Anua")])
+    save(db, "revisada.cl", [item(1, "Anua Heartleaf Toner 250ml", 20000, vendor="Anua")])
     save(db, "otra.cl", [item(2, "Anua Heartleaf Toner 250ml", 21000, vendor="Anua")])
     cat = Catalog(db)
     _, html = server.product(cat, cat.products[0].id)
     assert "Despacho desde $3.990" in html and "Los precios no incluyen despacho" in html
     assert cat.products[0].min_price == 20000  # el despacho no cambia el precio ni el mejor precio
-    assert "sokobox.cl" in SHIPPING and all(set(v) >= {"desde", "gratis", "donde", "fuente"} for v in SHIPPING.values())
+    assert "revisada.cl" in SHIPPING and all(set(v) >= {"desde", "gratis", "donde", "fuente"} for v in SHIPPING.values())
 
 
 def test_related_products_are_similar_varied_and_never_the_same_product():
@@ -1225,6 +1272,10 @@ if __name__ == "__main__":
     test_grouping_and_display()
     test_search_and_filters()
     test_clean()
+    test_show_name()
+    test_store_test_items_are_not_products()
+    test_video_query_uses_the_most_common_store_name()
+    test_gift_cards_and_app_gifts_are_not_products()
     test_card_rating_uses_store_with_most_reviews()
     test_card_rating_needs_min_reviews()
     test_foreign_offers_stay_apart()

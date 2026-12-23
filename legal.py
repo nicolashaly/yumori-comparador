@@ -5,7 +5,7 @@ el sitio en internet, y actualizarse cuando cambie lo que el sitio hace (cuentas
 """
 from html import escape as e
 
-UPDATED = "17 de octubre de 2026"
+UPDATED = "22 de diciembre de 2026"
 
 # COMPLETAR antes de publicar el sitio: son los datos de quien opera Yumori.
 OPERATOR = {"Nombre o razón social": "", "RUT": "", "Correo de contacto": "", "Domicilio en Chile": ""}
@@ -70,9 +70,11 @@ def cookies():
 <div class="table-wrap"><table>
 <thead><tr><th scope="col">Nombre</th><th scope="col">Dónde</th><th scope="col">Para qué</th><th scope="col">Cuánto dura</th><th scope="col">¿Se envía a Yumori?</th></tr></thead>
 <tbody><tr><td><code>yumori:fav</code></td><td>Almacenamiento local del navegador</td><td>Recordar los productos que marcas como favoritos</td><td>Hasta que lo borres</td><td>No</td></tr>
-<tr><td><code>yumori:consent</code></td><td>Almacenamiento local del navegador</td><td>Recordar si aceptaste o rechazaste la analítica</td><td>Hasta que lo borres</td><td>No</td></tr></tbody>
+<tr><td><code>yumori:fav:precio</code></td><td>Almacenamiento local del navegador</td><td>Mostrarte cuánto cambió el precio de cada favorito desde que lo guardaste</td><td>Hasta que lo borres</td><td>No</td></tr>
+<tr><td><code>yumori:consent</code></td><td>Almacenamiento local del navegador</td><td>Recordar si aceptaste o rechazaste la analítica</td><td>Hasta que lo borres</td><td>No</td></tr>
+<tr><td><code>yumori:theme</code></td><td>Almacenamiento local del navegador</td><td>Recordar si elegiste el tema claro u oscuro</td><td>Hasta que lo borres</td><td>No</td></tr></tbody>
 </table></div>
-<p>Solo guarda los identificadores de los productos que tú marcas. Puedes quitar cada favorito con el mismo botón o borrar los datos del sitio desde la configuración de tu navegador.</p>
+<p>De tus favoritos solo se guardan los identificadores de los productos que tú marcas y el precio que tenían, con su fecha. Puedes quitar cada favorito con el mismo botón o borrar los datos del sitio desde la configuración de tu navegador.</p>
 <h2>Cookies de analítica (Google Analytics)</h2>
 <p>Al entrar por primera vez te preguntamos si aceptas la analítica; «Rechazar» pesa lo mismo que «Aceptar», y no se carga nada de Google hasta que aceptes. Si aceptas, Google Analytics guarda cookies que empiezan con <code>_ga</code> (hasta 2 años) para distinguir visitas y medir el uso del sitio. Puedes cambiar tu elección cuando quieras con «Preferencias de cookies», al pie de la página; al rechazar, borramos esas cookies.</p>
 <h2>Cookies de terceros</h2>

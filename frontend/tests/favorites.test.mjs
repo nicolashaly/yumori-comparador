@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KEY, commitFavorites, exportIds, importIds, readFavorites, resolveFavorites } from '../lib/favorites.mjs';
+import { KEY, PRICE_KEY, commitFavorites, exportIds, importIds, priceChange, readFavorites, rememberPrice, resolveFavorites, trackPrices } from '../lib/favorites.mjs';
 
 const id = n => n.toString(16).padStart(10, '0');
 const product = n => ({ id: id(n), name: `Producto ${n}` });
@@ -54,4 +54,21 @@ test('error de almacenamiento nunca se confunde con favoritos vacíos', () => {
   assert.throws(() => readFavorites({ getItem() { throw new Error('blocked'); } }));
   assert.throws(() => readFavorites(storage({ ids: [] })));
   assert.throws(() => commitFavorites({ getItem: () => '[]', setItem() { throw new Error('quota'); } }, [], [id(1)]));
+});
+
+test('cambio de precio desde que se guardó', () => {
+  const data = new Map();
+  const box = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
+  const clp = (n, amount, extra) => ({ id: id(n), display_price: { amount, currency: 'CLP', decimals: 0 }, display_price_confirmed: true, display_is_estimate: false, ...extra });
+  rememberPrice(box, id(1), 10000, '2026-12-01T12:00:00Z');
+  const marks = trackPrices(box, [clp(1, 8000), clp(2, 5000), clp(3, 7000, { display_is_estimate: true })], '2026-12-23T12:00:00Z');
+  assert.deepEqual(priceChange(marks[id(1)], clp(1, 8000)), { amount: -2000, ts: '2026-12-01T12:00:00Z' });
+  assert.equal(priceChange(marks[id(1)], clp(1, 8000, { display_price_confirmed: false })), null); // sin stock no se compara
+  assert.equal(priceChange(marks[id(2)], clp(2, 5000)), null); // recién anotado
+  assert.equal(marks[id(3)], undefined); // estimado en dólares
+  assert.deepEqual(Object.keys(trackPrices(box, [clp(2, 4000)], '2026-12-24T12:00:00Z')), [id(2)]); // el 1 salió de la lista
+  rememberPrice(box, id(2), null, '');
+  assert.equal(data.get(PRICE_KEY), '{}');
+  data.set(PRICE_KEY, '{roto'); // dañado: se empieza de nuevo, sin error
+  assert.equal(trackPrices(box, [clp(2, 4000)], '2026-12-25T12:00:00Z')[id(2)].price, 4000);
 });

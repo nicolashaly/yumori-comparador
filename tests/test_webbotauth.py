@@ -92,3 +92,10 @@ def test_get_signs_only_with_a_published_key():
             http._seed.cache_clear()
         assert (sent[0].get_header("Signature") is not None) is signed
         assert sent[1].get_header("Signature") is None
+
+
+def test_every_shopify_read_is_signed():
+    """products.json es de Shopify, que limita a los bots que no firman: una lectura nueva sin sign=True es un bloqueo esperando."""
+    for path in (Path(__file__).resolve().parent.parent / "scrapers").glob("*.py"):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            assert "get(" not in line or "/products.json" not in line or "sign=True" in line, f"{path.name}: {line.strip()}"

@@ -180,6 +180,9 @@ class ApiTests(unittest.TestCase):
         self.assertEqual({b["slug"]: [b["name"], b["count"]] for b in data["brands"]["asiatica"]}, self.cat.brands)
         # tipos: el mismo número que la lista de /explorar?tipo= (son páginas indexables y van al sitemap)
         self.assertTrue(data["kinds"]["asiatica"])
+        for section, rows in data["actives"].items():  # el número de /ingredientes es el de su listado
+            for row in rows:
+                self.assertEqual(row["count"], self.cat.search(actives=[row["name"]], stock=True, section=section)[1])
         for section in ("asiatica", "dermocosmetica"):
             for kind in data["kinds"][section]:
                 self.assertEqual(kind["count"], self.cat.search(kinds=[kind["name"]], stock=True, section=section)[1])
@@ -207,6 +210,38 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(len(self.request("/api/v1/favorites", "ids=" + ",".join([pid] * 100))["items"]), 1)
         for query in ("ids=x", "ids=" + pid + ",", "ids=" + ",".join([pid] * 101), "ids=&ids=", "q=x"):
             self.request("/api/v1/favorites", query, status=400)
+
+    def test_unit_price_compares_sizes_and_sorts_only_what_is_certain(self):
+        save(self.db, "sokobox.cl", [item(1, "Advanced Snail Essence 100ml", 20000), item(2, "Advanced Snail Essence 30ml", 9000),
+                                     item(3, "Advanced Snail Essence 50g", 1000), item(4, "Calming Mist 2x50ml", 1000),
+                                     {**item(5, "Advanced Snail Essence 200ml", 1000), "available": 0}])
+        self.build()
+        ids = {p.size + p.name[:4]: p.id for p in self.cat.products}
+        detail = self.request("/api/v1/products/" + ids["30 mlAdva"])["product"]
+        self.assertEqual(detail["unit_price"], {"price": {"amount": 300, "currency": "CLP", "decimals": 0}, "unit": "ml"})
+        # ni el de 50 g (otra unidad) ni el agotado entran a la comparación
+        self.assertEqual([(s["product"]["size"], s["current"], s["lowest_unit_price"]) for s in detail["sizes"]],
+                         [("30 ml", True, False), ("100 ml", False, True)])
+        items = self.request(query="orden=precio_ml&sinstock=1")["items"]
+        self.assertEqual([(p["size"], p["unit_price"] and p["unit_price"]["price"]["amount"]) for p in items[:3]],
+                         [("50 g", 20), ("100 ml", 200), ("30 ml", 300)])
+        self.assertEqual([p["unit_price"] for p in items[3:]], [None, None])
+
+    def test_basket_plans_use_confirmed_chilean_offers_and_published_shipping(self):
+        save(self.db, "sokobox.cl", [item(1, "Advanced Snail Essence 100ml", 20000), {**item(3, "Agotado Cream 50ml"), "available": 0}])
+        save(self.db, "arumi.cl", [item(1, "Advanced Snail Essence 100ml", 19000)])
+        self.build()
+        ids = {p.name: p.id for p in self.cat.products}
+        both = ",".join(ids.values())
+        data = self.request("/api/v1/basket", f"ids={both},fffffffffe&zona=regiones")
+        self.assertEqual([p["id"] for p in data["unavailable"]], [ids["Agotado Cream"]])
+        plan, = data["plans"]
+        self.assertEqual([s["store_name"] for s in plan["stores"]], ["Arumi"])
+        self.assertEqual((plan["total"]["amount"], plan["unknown_shipping"], plan["stores"][0]["shipping_cost"]), (19000, ["Arumi"], None))
+        self.assertEqual(plan["stores"][0]["items"][0]["url"], "https://fixture.invalid/1")
+        self.assertEqual(self.request("/api/v1/basket")["plans"], [])
+        for query in ("ids=x", f"ids={both}&zona=luna", "ids=" + ",".join([ids["Agotado Cream"]] * 31), "q=x", "ids=&ids="):
+            self.request("/api/v1/basket", query, status=400)
 
     def test_sitemap_lists_products_listed_in_chile_with_lastmod(self):
         save(self.db, "www.yesstyle.com", [{**item(20, "Solo Afuera Toner 150ml", 1500), "currency": "USD"}])
@@ -254,6 +289,8 @@ class ApiTests(unittest.TestCase):
         for link in detail["search_elsewhere"]:
             self.assertIn(escape(link["url"]), html)
         self.assertTrue(detail["search_elsewhere"])
+        self.assertEqual([(v["name"], v["url"].split("=")[0]) for v in detail["videos"]], [("YouTube", "https://www.youtube.com/results?search_query"), ("TikTok", "https://www.tiktok.com/search?q")])
+        self.assertNotIn(" ", detail["videos"][0]["url"])
         pack = next(p for p in self.cat.products if p.section == "dermocosmetica" and p.is_pack)
         self.assertEqual(self.detail(pack.id)["search_elsewhere"], [])
         asian = next(p for p in self.cat.products if len(p.offers) == 2)
@@ -305,6 +342,128 @@ class ApiTests(unittest.TestCase):
         self.cat = Catalog(self.db)
         low = self.detail(pid)["history_low"]
         self.assertEqual((low["price"]["amount"], low["store"], low["since_day"][:7], low["current"]), (20000, "a.cl", "2026-09", True))
+
+    def test_week_summary_counts_net_changes_and_highlights_real_drops(self):
+        from datetime import datetime, timedelta, timezone
+        ago = lambda days: (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+        titles = {"sokobox.cl": ["Snail Essence 100ml", "Rice Toner 150ml", "Honey Serum 30ml", "Daily Cream 50ml", "Silk Balm 20ml [VENCIMIENTO PRÓXIMO]", "Green Foam 150ml"],
+                  "moonbow.cl": ["Aloe Gel 100ml"]}
+        for store, names in titles.items():
+            save(self.db, store, [item(n, title, 20000) for n, title in enumerate(names)])
+        self.db.execute("UPDATE price SET ts = ?", (ago(60),))
+        self.db.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('scraped:sokobox.cl', ?)", (ago(0),))
+        def change(title, days, price):
+            lid = self.db.execute("SELECT id FROM listing WHERE title = ?", (title,)).fetchone()[0]
+            self.db.execute("INSERT INTO price(listing_id, ts, price, available) VALUES (?, ?, ?, 1)", (lid, ago(days), price))
+        week = lambda: self.request("/api/v1/site")["home"]["week"]
+        self.build()
+        self.assertIsNone(week())  # nada cambió: la sección no aparece
+        change("Snail Essence 100ml", 2, 15000)
+        change("Rice Toner 150ml", 3, 17000)
+        change("Honey Serum 30ml", 1, 25000)
+        change("Daily Cream 50ml", 4, 10000), change("Daily Cream 50ml", 1, 20000)  # bajó y volvió: no cuenta
+        change("Silk Balm 20ml [VENCIMIENTO PRÓXIMO]", 1, 5000)  # cuenta como baja, pero no se destaca
+        change("Green Foam 150ml", 20, 12000)  # bajó antes de esta semana
+        change("Aloe Gel 100ml", 1, 19500)  # baja menor: cuenta, no se destaca
+        self.build()
+        data = week()
+        self.assertEqual((data["down"], data["up"]), (4, 1))
+        self.assertEqual([s["count"] for s in data["stores"]], [3, 1])
+        self.assertEqual([(h["store"], h["count"], h["percent"], h["before"]["amount"], h["price"]["amount"]) for h in data["highlights"]],
+                         [("sokobox.cl", 2, 25, 20000, 15000)])
+
+    def test_detail_timing_compares_with_the_usual_price_of_stores_we_have_followed(self):
+        from datetime import datetime, timedelta, timezone
+        ago = lambda days: (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+        save(self.db, "a.cl", [item(1, "Snail Essence 100ml", 20000)])
+        self.db.execute("UPDATE price SET ts = ?", (ago(20),))
+        def timing():
+            self.db.commit()
+            self.cat = Catalog(self.db)
+            t = self.detail(self.cat.products[0].id)["timing"]
+            return t and (t["verdict"], t["usual_price"]["amount"], t["percent"])
+        self.assertIsNone(timing())  # 20 días de historial no bastan
+        self.db.execute("UPDATE price SET ts = ?", (ago(60),))
+        self.assertEqual(timing(), ("habitual", 20000, 0))
+        lid = self.db.execute("SELECT id FROM listing").fetchone()[0]
+        change = lambda days, price, stock=1: self.db.execute("INSERT INTO price(listing_id, ts, price, available) VALUES (?, ?, ?, ?)", (lid, ago(days), price, stock))
+        change(5, 16000)
+        self.assertEqual(timing(), ("minimo", 20000, -20))
+        change(2, 24000)
+        self.assertEqual(timing(), ("alto", 20000, 20))
+        change(1, 18000)
+        self.assertEqual(timing(), ("bajo", 20000, -10))  # barato, pero hace 5 días costó 16.000
+        save(self.db, "b.cl", [item(1, "Snail Essence 100ml", 12000)])
+        self.assertIsNone(timing())  # el mejor precio es de una tienda recién agregada: no sabemos si bajó
+        self.db.execute("DELETE FROM price WHERE listing_id != ?", (lid,))
+        change(0, 18000, 0)
+        self.assertIsNone(timing())  # sin stock no hay veredicto
+
+    def test_minis_gifts_new_and_back_in_stock(self):
+        from datetime import datetime, timedelta, timezone
+        ago = lambda days: (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+        save(self.db, "sokobox.cl", [item(1, "Snail Essence 100ml"), item(2, "Mini Snail Cream 10ml"), item(3, "Snail Gift Set"), item(4, "Set de Brochas"),
+                                     item(5, "Calming Mist 50ml"), item(6, "Rice Toner 150ml"), item(7, "Lotion One Day Gap 80ml")])
+        lid = {t: i for i, t in self.db.execute("SELECT id, title FROM listing")}
+        self.db.execute("UPDATE price SET ts = ?", (ago(60),))
+        self.db.execute("UPDATE price SET ts = ? WHERE listing_id = ?", (ago(5), lid["Rice Toner 150ml"]))
+        change = lambda title, days, stock: self.db.execute("INSERT INTO price(listing_id, ts, price, available) VALUES (?, ?, 20000, ?)", (lid[title], ago(days), stock))
+        change("Calming Mist 50ml", 20, 0), change("Calming Mist 50ml", 4, 1)
+        change("Lotion One Day Gap 80ml", 5, 0), change("Lotion One Day Gap 80ml", 4, 1)  # un día sin stock no es noticia
+        save(self.db, "arumi.cl", [item(1, "Tienda Nueva Serum 30ml")])  # tienda recién agregada: su catálogo no es novedad
+        self.db.commit()
+        self.cat = Catalog(self.db)
+        names = lambda query: sorted(p["name"] for p in self.request(query=query + "&packs=todos")["items"])
+        self.assertEqual([len(names(q)) for q in ("mini=1", "regalo=1", "nuevo=1", "volvio=1")], [1, 1, 1, 1], [names(q) for q in ("mini=1", "regalo=1", "nuevo=1", "volvio=1")])
+        self.assertIn("Snail Cream", names("mini=1")[0])
+        self.assertIn("Gift", names("regalo=1")[0])
+        self.assertIn("Rice Toner", names("nuevo=1")[0])
+        self.assertIn("Calming Mist", names("volvio=1")[0])
+        self.assertTrue(self.request(query="volvio=1")["items"][0]["back_since"])
+        self.assertEqual(sum(self.request(query="mini=1&packs=todos")["category_counts"].values()), 1)
+        for query in ("nuevo=x", "packs=x", "mini=todos"):
+            self.request(query=query, status=400)
+
+    def test_routine_respects_skin_budget_and_choices(self):
+        skin = lambda text: {"description": f"Producto para {text}."}
+        rows = [("Green Foam Cleanser 150ml", 10000, "piel seca"), ("Milky Foam Cleanser 150ml", 14000, "piel seca"),
+                ("Rice Toner 150ml", 9000, "piel seca"), ("Honey Serum 30ml", 12000, "todo tipo de piel"), ("Retinol Serum 30ml", 1000, "piel seca"),
+                ("Barrier Cream 50ml", 11000, "piel seca"), ("Tiny Cream 10ml", 500, "piel seca"), ("Eye Cream 50ml", 600, "piel seca"),
+                ("Oil Control Cream 50ml", 700, "piel grasa"), ("Daily Sunscreen 50ml", 13000, "piel seca")]
+        save(self.db, "sokobox.cl", [{**item(n, title, price), **skin(text)} for n, (title, price, text) in enumerate(rows, 1)])
+        self.build()
+        def plan(query, status=200):
+            data = self.request("/api/v1/routine", query, status=status)
+            return data if status != 200 else (data, {s["slug"]: s["choice"] and s["choice"]["product"]["name"] for s in data["steps"]})
+        data, names = plan("piel=seca&presupuesto=60000")
+        self.assertEqual([names[k] for k in ("limpiador", "tonico", "serum", "crema", "solar")],
+                         ["Green Foam Cleanser", "Rice Toner", "Honey Serum", "Barrier Cream", "Daily Sunscreen"])
+        self.assertEqual(data["total"]["amount"], 55000)
+        self.assertFalse(next(s for s in data["steps"] if s["slug"] == "serum")["choice"]["skin_named"])  # solo dice "todo tipo de piel"
+        # si no alcanza para todo, se deja fuera primero el tónico y después el sérum; nunca se pasa del presupuesto
+        self.assertEqual([k for k, v in plan("piel=seca&presupuesto=46000")[1].items() if not v], ["tonico"])
+        self.assertEqual([k for k, v in plan("piel=seca&presupuesto=34000")[1].items() if not v], ["tonico", "serum"])
+        self.assertEqual(plan("piel=seca&presupuesto=1")[0]["total"]["amount"], 0)
+        # lo que elige la persona se respeta
+        other = next(p.id for p in self.cat.products if p.name.startswith("Milky"))
+        data, names = plan(f"piel=seca&presupuesto=60000&producto={other}")
+        self.assertEqual((names["limpiador"], data["total"]["amount"]), ("Milky Foam Cleanser", 59000))
+        self.assertEqual(plan("")[0]["steps"], [])
+        for query in ("piel=azul", "piel=seca&presupuesto=0", "piel=seca&presupuesto=x", "q=x", "&".join(["producto=a"] * 6)):
+            plan(query, 400)
+
+    def test_cover_numbers_match_the_listings_it_links(self):
+        save(self.db, "sokobox.cl", [item(1, "Juicy Lip Tint 5g"), item(2, "Glow Cushion 15g"), item(3, "Silk Shampoo 300ml"), item(4, "Silk Conditioner 300ml"),
+                                     item(5, "Hair Wax Stick 16g"), {**item(6, "Velvet Lip Tint 5g"), "available": 0}])
+        self.build()
+        self.assertEqual([k["name"] for k in self.request("/api/v1/cover", "cat=cabello")["kinds"]][-1], "producto para el cabello")
+        for group in ("maquillaje", "cabello", "facial"):
+            data = self.request("/api/v1/cover", f"cat={group}")
+            for kind in data["kinds"]:
+                self.assertEqual(kind["count"], self.cat.search(kinds=[kind["name"]], stock=True)[1], kind["name"])
+            for brand in data["brands"]:
+                self.assertEqual(brand["count"], self.cat.search(brand=brand["slug"], group=group, stock=True)[1])
+        self.request("/api/v1/cover", "cat=otra", status=400)
 
     def test_detail_alias_returns_canonical_id_without_redirect(self):
         save(self.db, "a.cl", [item(1, "Snail Essence 100ml")])

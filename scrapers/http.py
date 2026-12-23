@@ -5,6 +5,7 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime
+from urllib.parse import quote
 
 from db import DB
 from scrapers import webbotauth
@@ -43,6 +44,7 @@ def _seed():
 
 def get(url, tries=3, text=False, sign=False):
     """sign=True firma con Web Bot Auth, como pide Shopify a los bots (ADR-010). No cambia el ritmo ni el parar ante 403/429."""
+    url = quote(url, safe="%/:?#[]@!$&'()*+,;=~")  # Shopify deja ™ y emojis en algunas URL y urllib solo acepta ASCII; "%" no se vuelve a codificar
     for i in range(tries):
         try:
             headers = {"User-Agent": UA}

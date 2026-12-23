@@ -65,7 +65,9 @@ def test_free_of_something_does_not_cancel_what_follows():
 
 def test_categories_by_product_name():
     cases = {"Bean Sunstick SPF50+": ("protector solar", "facial"), "Waterism Glow Tint 29 Eveny": ("producto para labios", "maquillaje"),
-             "Stay Blushin Cute Dare Me": ("rubor o iluminador", "maquillaje"), "Keratin Hair Treatment": ("producto para el cabello", "cabello"),
+             "Stay Blushin Cute Dare Me": ("rubor o iluminador", "maquillaje"), "Keratin Hair Treatment": ("mascarilla o tratamiento capilar", "cabello"),
+             "Honey Glow Hair Oil": ("aceite o sérum capilar", "cabello"), "Shampoo Tratamiento Anticaspa": ("shampoo", "cabello"),
+             "Acondicionador Biotina": ("acondicionador", "cabello"), "Hair Wax Stick": ("producto para el cabello", "cabello"),
              "Peach Hand Cream": ("producto para cuerpo o manos", "cuerpo"), "Pep!Balm bálsamo multiuso": ("bálsamo", "facial"),
              "Ginseng Cleansing Oil": ("aceite limpiador", "facial"), "Handheld Mirror Coquette": ("accesorio", "accesorios"),
              "Compacto Oil Capture Setting Pact": ("base o cushion", "maquillaje")}

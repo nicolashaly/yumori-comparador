@@ -39,6 +39,7 @@
 **Cómo quedó:**
 - `get(url, sign=True)` agrega la firma solo si la clave de este PC está publicada en el directorio de yumori.cl (se revisa una vez por corrida). Si este PC no tiene clave, si su clave no está publicada o si el sitio no responde, pide sin firmar y lo anota en el registro: nunca manda una firma que no se pueda verificar.
 - **Otro PC que scrapee** necesita su propia `data/webbotauth.key` y agregar su clave pública al directorio de la EC2. Mientras no la publique, pide sin firmar.
+- **Toda lectura de una tienda Shopify va con `sign=True`** (2026-12-22): también `scrapers/brand_text.py`, que no firmaba. `tests/test_webbotauth.py` falla si aparece un `products.json` sin firmar. Las pruebas en vivo se hacen desde la carpeta que tiene la clave: Yeppo respondió 429 a una lectura sin firma desde otra copia del repo.
 
 **Alternativa en paralelo:** cada tienda puede emitir, desde su panel (Tienda online > Preferencias > Acceso de rastreadores), una firma para un dominio, que vence en 3 meses. Es un permiso explícito del comerciante.
 
@@ -48,5 +49,8 @@
   - La calcula este PC (`python -m scrapers.webbotauth firmar-directorio`) y Caddy la sirve fija: la clave privada no sale del PC. **Vigencia de 90 días: la actual vence el 2027-02-23.** Para renovarla, correr ese comando, pegar las dos líneas en el `Caddyfile` y desplegar. `tests/test_webbotauth.py` falla desde 14 días antes del vencimiento, o si la firma no es de la clave publicada.
   - Riesgo sin confirmar: la documentación de Cloudflare no fija un máximo para `expires - created`. Si rechaza una firma de 90 días, hay que firmar en el servidor (con una clave en la EC2) o acortar la vigencia.
   - El despliegue reinicia Caddy cuando cambia el `Caddyfile`, después de validarlo en un contenedor aparte (antes, un cambio del `Caddyfile` no se aplicaba hasta recrear el contenedor). La CI valida el `Caddyfile` en cada PR.
-- **Formulario (lo hace el titular):** en el panel de Cloudflare, Manage Account > Configurations > pestaña "Bot Submission Form" (BotBase). Verification Method: "Request Signature"; Validation Instructions: `https://yumori.cl/.well-known/http-message-signatures-directory`; User-Agent: `YumoriBot/0.1 (+https://yumori.cl/bot)`. El estado se ve en BotBase > Submission history. La documentación no dice si basta una cuenta gratuita.
+- **Formulario enviado el 2026-12-21**. Está en el panel de Cloudflare, Application security > BotBase, y basta la cuenta gratuita. Estado al enviarlo: "Waiting for review" (se ve en BotBase > Submission history).
+  - Datos: YumoriBot, operador Yumori, `https://yumori.cl/bot`, acceso Direct, categoría Data Collection, uso del contenido Reference, Web Bot Auth con `https://yumori.cl/.well-known/http-message-signatures-directory`. El formulario no pide el User-Agent.
+  - Para saber si ya reconocen la clave: `python -m scrapers.webbotauth probar https://crawltest.com/cdn-cgi/web-bot-auth`. El 2026-12-21, antes de enviarlo, seguía en `401 unknown public key`.
+  - El directorio de Cloudflare ya incluye comparadores de precios chicos (10moiBot, 3dprint-prices).
 - **Límites:** que Cloudflare verifique el bot no obliga a cada sitio a dejarlo pasar (reglas WAF del dueño, Bot Fight Mode sin confirmar), y no reemplaza un permiso escrito cuando los términos lo exigen (YesStyle). Si se acepta, falta conectar `get(sign=True)` en `scrapers/woocommerce.py` para Vierose.

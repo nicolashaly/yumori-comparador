@@ -3,7 +3,7 @@
 Solo se leen páginas de marca (`/en_US/brands/<marca>.html?product_list_limit=36&p=N`; 36 es una de las opciones que ofrece su propio
 selector de "12 / 24 / 36"). Su robots.txt bloquea `*/rest/V1/`, `*/ajax/`, `*/quickview/`, `*/catalogsearch/result/` y `*/checkout/`;
 nada de eso se usa. Se lee `en_US` y no `es_LATAM` porque ahí los precios salen en pesos y las ofertas internacionales de Yumori van en
-USD (ver docs/scraping/stores.md). El listado no trae stock: Magento solo muestra lo que está a la venta.
+USD. El listado no trae stock: Magento solo muestra lo que está a la venta.
 """
 import html
 import re

@@ -1,7 +1,8 @@
 import { ApiError, site, type Event } from '../lib/api';
 import { listingPath } from '../lib/listing-path.mjs';
 import Search from './search';
-import { Card, Failure } from './components';
+import { Card, Failure, Price } from './components';
+import ProductImage from './product-image';
 import HomeDecor from './home-decor';
 import DealsCarousel from './deals-carousel';
 
@@ -87,12 +88,37 @@ export default async function Home() {
         </a>
       )}
 
+      {home.week && (
+        <section className="week" aria-labelledby="semana">
+          <h2 id="semana">Lo que cambió esta semana</h2>
+          <p className="muted small">
+            {count(home.week.down)} precios bajaron y {count(home.week.up)} subieron.
+            {' '}Más bajas: {home.week.stores.map(store => `${store.name} (${count(store.count)})`).join(' y ')}.
+          </p>
+          <ul>{home.week.highlights.map(({ store, store_name, count: n, product: p, percent, before, price }) => (
+            <li key={store + p.id}>
+              <a className="kind-tile" href={n > 1 ? listingPath(p.section === 'dermocosmetica' ? '/dermocosmetica' : '/explorar', { marca: p.brand_slug, tienda: store, orden: 'descuento' }) : `/p/${p.id}`}>
+                <span className="kind-img"><ProductImage src={p.image} alternatives={p.image_alternatives} name="" sizes="80px" /></span>
+                {n > 1
+                  ? <span><b>{p.brand} en {store_name}</b><small>{n} productos bajaron, hasta −{percent}%</small></span>
+                  : <span><b className="week-name">{p.name}</b><small>−{percent}% en {store_name}: <s><Price value={before} /></s> <Price value={price} /></small></span>}
+              </a>
+            </li>
+          ))}</ul>
+        </section>
+      )}
+
       {home.deals.length > 0 && (
         <DealsCarousel total={home.deals_total} items={home.deals.length}
           percent={home.deal_show_percent} days={home.deal_days}>
           {home.deals.map(product => <Card key={product.id} p={product} />)}
         </DealsCarousel>
       )}
+
+      <nav className="chips" aria-label="Descubre">
+        {[['/rutina', 'Arma tu rutina'], ['/regalos', 'Regalos'], ['/novedades', 'Recién llegados'], ['/novedades/stock', 'Volvió el stock'], ['/minis', 'Minis'], ['/ingredientes', 'Por ingrediente']]
+          .map(([href, label]) => <a className="chip chip-accent" key={href} href={href}>{label}</a>)}
+      </nav>
 
       <section className="section">
         <div className="section-head">
@@ -103,13 +129,13 @@ export default async function Home() {
           <a className="link" href="/explorar?multi=1&orden=ahorro"
             aria-label="Ver más productos con diferencias de precio entre tiendas">Ver más</a>
         </div>
-        <div className="grid">{home.spread.map(product => <Card key={product.id} p={product} />)}</div>
+        <div className="grid grid-home">{home.spread.map(product => <Card key={product.id} p={product} />)}</div>
       </section>
 
       {home.drops.length > 0 && (
         <section className="section">
           <div className="section-head"><h2>Bajaron de precio</h2></div>
-          <div className="grid">{home.drops.map(product => <Card key={product.id} p={product} />)}</div>
+          <div className="grid grid-home">{home.drops.map(product => <Card key={product.id} p={product} />)}</div>
         </section>
       )}
 

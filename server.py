@@ -35,7 +35,7 @@ SORTS = [("", "Relevancia"), ("precio_asc", "Precio: menor a mayor"), ("precio_d
          ("ahorro", "Mayor diferencia entre tiendas"), ("descuento", "Mayor descuento"), ("nombre", "Nombre")]
 DERM = "dermocosmetica"  # sección aparte (ver Catalog.section); la asiática es la de siempre y no necesita nombre
 # Tiendas de dermocosmética que no se leen (Falabella nos bloqueó, Salcobrand prohíbe extraer, Cruz Verde solo existe con JavaScript): la ficha
-# enlaza a su buscador y la persona mira. (nombre, URL de búsqueda, parámetro). Ver docs/scraping/stores.md.
+# enlaza a su buscador y la persona mira. (nombre, URL de búsqueda, parámetro).
 SEARCH_ELSEWHERE = [("Cruz Verde", "https://www.cruzverde.cl/search?", "query"), ("Falabella", "https://www.falabella.com/falabella-cl/search?", "Ntt"),
                     ("Salcobrand", "https://salcobrand.cl/search_result?", "query")]
 ICONS = {
@@ -637,7 +637,7 @@ def product(cat, pid):
     ship_note = (f'<p class="muted small">Los precios no incluyen despacho. Las condiciones de envío de cada tienda las revisamos en su sitio el '
                  f'{fecha(SHIP_REVIEWED)} y pueden cambiar: confírmalas al comprar.</p>') if any(o.store in SHIPPING for o in p.offers) else ""
     history = ""
-    if p.domestic:  # sin oferta chilena no hay historial de precio en CLP que mostrar (ver ponytail más abajo)
+    if p.domestic:  # sin oferta chilena no hay historial de precio en CLP que mostrar (ver más abajo)
         # la tabla price guarda una fila también cuando solo cambia el stock o el precio "antes": para el historial de PRECIO se
         # quitan los repetidos seguidos (si no, se vería "$20.000 → $20.000 → $18.000")
         runs = {s: [x[1] for i, x in enumerate(h) if i == 0 or x[1] != h[i - 1][1]] for s, h in hist.items()}
@@ -646,7 +646,7 @@ def product(cat, pid):
         since = min((h[0][0] for h in hist.values() if h), default="")
         history = (f"<strong>Cambios de precio registrados</strong><ul>{''.join(changes)}</ul>" if changes else
                    f"Seguimos el precio de este producto desde el {fecha(since)}. Todavía no hay cambios que mostrar.")
-    # ponytail: el historial de precio en dólares de las ofertas internacionales no se muestra todavía (existe en la tabla `price`
+    # límite: el historial de precio en dólares de las ofertas internacionales no se muestra todavía (existe en la tabla `price`
     # de cada listing, pero mezclarlo con el CLP de arriba requeriría marcar la moneda de cada punto). Agregar si se pide.
     intl = ""
     if p.intl:

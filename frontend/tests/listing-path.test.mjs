@@ -7,6 +7,8 @@ test('una sola marca, tipo o categoría (con su página) tiene ruta limpia en ca
   assert.equal(listingPath('/explorar', { tipo: 'protector solar' }), '/tipos/protector-solar');
   assert.equal(listingPath('/explorar', { cat: 'facial', pagina: '2' }), '/categorias/facial?pagina=2');
   assert.equal(listingPath('/explorar', { marca: 'cosrx', pagina: '1' }), '/marcas/cosrx');
+  assert.equal(listingPath('/explorar', { ing: 'árbol de té' }), '/ingredientes/arbol-de-te');
+  assert.equal(listingPath('/explorar', { ing: 'retinal', tipo: 'sérum' }), '/explorar?ing=retinal&tipo=s%C3%A9rum');
   assert.equal(listingPath('/dermocosmetica', { marca: 'eucerin' }), '/dermocosmetica/marcas/eucerin');
   assert.equal(listingPath('/dermocosmetica', { tipo: 'sérum' }), '/dermocosmetica/tipos/serum');
 });
