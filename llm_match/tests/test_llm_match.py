@@ -8,6 +8,7 @@ import pytest
 
 import llm_match.core as core
 from db import connect, save
+from llm_match.__main__ import decide
 from llm_match.core import Settings, run
 from llm_match.judge import Decision, Judge, prompt
 from match import load_ex
@@ -234,3 +235,20 @@ def test_llm_sees_the_detected_brand_not_the_store_as_vendor():
     text = client.requests[0]["messages"][0]["content"]
     data = json.loads(text.split("<datos>")[1].split("</datos>")[0])
     assert data["producto"]["marca"] == data["candidatos"][0]["marca"] == "nineless" and "Sokobox" not in text
+
+
+def test_llm_sees_the_variant_and_an_applied_union_can_be_undone(db):
+    """Yeppo pone el tamaño solo en la variante: sin verla, la IA unió el aceite de 20 ml con el de tamaño normal (2026-12-23)."""
+    assert core.titled((1, "yeppo.cl", "Cleansing Oil", "20ml")) == "Cleansing Oil (20ml)"
+    assert core.titled((1, "a.cl", "Cleansing Oil 20ML", "20ml")) == "Cleansing Oil 20ML"
+    assert core.titled((1, "a.cl", "Cleansing Oil", "Default Title")) == core.titled((1, "a.cl", "Cleansing Oil", None)) == "Cleansing Oil"
+    db.execute("UPDATE listing SET variant = 'Pack 2' WHERE store = 'yes.com'")
+    j, client = judge(reply(ok()))
+    run(db, Settings(mode="apply"), j)
+    assert "(Pack 2)" in client.requests[0]["messages"][0]["content"]
+    (did, title), = db.execute("SELECT id, title_a FROM llm_decision WHERE status = 'aplicada'").fetchall()
+    assert title.endswith("(Pack 2)")
+    decide(db, [did], "aprobada")  # aprobar no toca lo ya aplicado; rechazar sí lo separa
+    assert db.execute("SELECT status FROM llm_decision").fetchone() == ("aplicada",)
+    decide(db, [did], "rechazada")
+    assert db.execute("SELECT status FROM llm_decision").fetchone() == ("rechazada",)

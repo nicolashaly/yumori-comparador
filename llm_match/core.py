@@ -61,12 +61,18 @@ def settings(env=None):
     return s
 
 
+def titled(r):
+    """Título con la variante entre paréntesis: en tiendas como Yeppo el tamaño, el tono o "Pack 2" están solo ahí."""
+    v = (r[3] or "").strip()
+    return r[2] if v.lower() in ("", "default title") or v.lower() in r[2].lower() else f"{r[2]} ({v})"
+
+
 def describe(rows, brand=()):
     """Lo que ve el LLM de un grupo: tiendas, marca, títulos (hasta 3) y precio. Sin URL ni descripción: no las necesita y cuestan
     tokens. La marca es la de la clave (`k[0]`), no el vendor: en Sokobox, Rakuen y otras de NOT_BRANDS el vendor es la tienda."""
     r = min(rows, key=lambda r: r[0])
     price = None if not r[6] else f"US${r[6] / 100:.2f}" if r[12] == "USD" else f"${r[6]:,}".replace(",", ".")
-    return {"tiendas": sorted({x[1] for x in rows}), "marca": " ".join(brand) or None, "titulos": sorted({x[2] for x in rows})[:3], "precio": price}
+    return {"tiendas": sorted({x[1] for x in rows}), "marca": " ".join(brand) or None, "titulos": sorted({titled(x) for x in rows})[:3], "precio": price}
 
 
 def new_products(db, groups, s, now=None):
@@ -142,7 +148,7 @@ def save_decision(db, s, k, rep, cands, result):
         did = db.execute(
             """INSERT INTO llm_decision(ts, mode, key_a, listing_a, title_a, candidates, response, valid, error, same, key_b, confidence,
                reason, model, calls, input_tokens, output_tokens, latency_ms, cost_usd, status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (datetime.now(timezone.utc).isoformat(timespec="seconds"), s.mode, k, rep[0], rep[2], json.dumps(cands, ensure_ascii=False),
+            (datetime.now(timezone.utc).isoformat(timespec="seconds"), s.mode, k, rep[0], titled(rep), json.dumps(cands, ensure_ascii=False),
              result["response"], int(d is not None), result["error"], None if d is None else int(d.mismo_producto), key_b,
              None if d is None else d.confianza, None if d is None else d.motivo, s.model, result["calls"], result["input_tokens"],
              result["output_tokens"], result["latency_ms"], round(cost, 6), status_of(result, s))).lastrowid

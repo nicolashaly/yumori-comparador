@@ -12,6 +12,7 @@ Cuarto criterio del [matching](matching.md), después del texto, el GTIN y el no
   - Valida la respuesta con `Decision`: rango de confianza, candidato existente y coherencia.
   - Reintenta una vez si la salida no es válida. El timeout y los errores de la API vuelven como `error`.
   - Ante el primer timeout o error de la API, la corrida se corta para no atrasar la publicación de la base. Lo pendiente sigue en la próxima corrida.
+  - Cada título va con su **variante** entre paréntesis si no la trae (`core.titled`, desde el 2026-12-23): Yeppo pone el tamaño solo ahí, y sin verla la IA unió formatos de 20 ml y packs de 2 con el producto normal.
 - **`match.merge_llm`** (stdlib): une solo los pares `aplicada` o `aprobada` (`db.llm_pairs`) y vuelve a exigir las salvaguardas: misma tienda, pack, miniatura, tamaño y SPF. Cada bloqueo se cuenta en `stats` como `llm_*`.
 - **`scrape.py`:** al terminar una corrida completa llama a `llm_match.run(db)` y después a `publish_db`, así las decisiones viajan a la EC2 en la misma subida.
 
@@ -39,7 +40,7 @@ Cuarto criterio del [matching](matching.md), después del texto, el GTIN y el no
 | `sombra` | Dice que sí, en modo `shadow`. Al pasar a `apply`, se clasifica con el umbral sin volver a consultar | no |
 | `aplicada` | Dice que sí con confianza ≥ umbral, en `apply` | **sí** |
 | `revision` | Dice que sí con confianza bajo el umbral, en `apply`. Aparece en la vista `llm_review` | no |
-| `aprobada` / `rechazada` | Revisión manual (`python -m llm_match aprobar ID` / `rechazar ID`) | **sí** / no |
+| `aprobada` / `rechazada` | Revisión manual (`python -m llm_match aprobar ID` / `rechazar ID`, que también separa una `aplicada`) | **sí** / no |
 
 Los pares se guardan por la clave de texto de cada lado (`match.key_id`, el mismo hash que `catalog.pid_of`).
 
