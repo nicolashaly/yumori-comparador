@@ -78,9 +78,13 @@ HSTS (`Strict-Transport-Security`) activo desde el 2026-10-17 con `max-age` de 3
 ## Comandos útiles
 ```sh
 docker compose logs -f api web     # registros
+# Visitas (sin IP ni búsquedas): cuántas hizo cada bot de OpenAI hoy
+docker compose exec -T caddy cat /data/access/visitas.log | grep -oE 'ChatGPT-User|OAI-SearchBot|GPTBot' | sort | uniq -c
 docker compose down                # detener y quitar los contenedores (la base queda en ./data)
 git pull && docker compose pull caddy && docker compose build --pull && docker compose up -d   # actualizar a mano
 ```
+**Registro de visitas** (`log` del `Caddyfile`, desde el 2026-12-26): `/data/access/visitas.log` en el volumen `caddy_data`, un archivo por día, unos 30 días. Guarda fecha, página, respuesta, User-Agent (`ua`), origen (`referer`) y `utm_source`. No guarda la IP ni nada después del `?`, porque ahí van las búsquedas y los favoritos, y omite `/api/` y los archivos estáticos. El registro de errores de Caddy (`docker compose logs caddy`) es otro y sí trae la IP.
+
 `build --pull` y `pull caddy` traen las imágenes base al día. Sin eso, Docker reusa las que tiene en caché y producción
 puede quedar con una vulnerabilidad que el escaneo de CI ya no ve, porque CI siempre parte de imágenes nuevas
 (zlib1g, CVE-2026-85091, en `python:3.12-slim`, 2026-11-23).

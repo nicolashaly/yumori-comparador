@@ -5,6 +5,31 @@
 
 {$YUMORI_DOMAIN:localhost} {
 	encode zstd gzip
+	# Registro de visitas SIN IP ni cookies y sin lo que va tras el "?" (búsquedas, filtros, favoritos): fecha, página, respuesta, navegador o
+	# bot y de dónde viene. Si cambia lo que se guarda, actualizar "Registros técnicos" de legal.py. Cómo leerlo: docs/operations/docker-ec2.md
+	log {
+		output file /data/access/visitas.log {
+			roll_size 20MiB
+			roll_interval 24h
+			roll_keep 40
+			roll_keep_for 720h
+		}
+		format filter {
+			request>uri regexp \?.* ""
+			referer regexp \?.* ""
+			request>remote_ip delete
+			request>remote_port delete
+			request>client_ip delete
+			request>headers delete
+			request>tls delete
+			resp_headers delete
+		}
+	}
+	log_append ua {http.request.header.User-Agent}
+	log_append referer {http.request.header.Referer}
+	log_append utm_source {http.request.uri.query.utm_source}
+	@sin_registro path /_next/* /static/* /api/* /favicon.ico
+	log_skip @sin_registro
 	# Clave pública de Web Bot Auth del scraper (scrapers/webbotauth.py, ADR-010). Si se cambia data/webbotauth.key, regenerar con
 	# `python -m scrapers.webbotauth directorio`. La respuesta va firmada (Cloudflare lo exige para registrar el bot): las dos líneas
 	# Signature salen de `python -m scrapers.webbotauth firmar-directorio` y VENCEN A LOS 90 DÍAS (fecha en docs/decisions/ADR-010).

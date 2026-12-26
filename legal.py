@@ -5,7 +5,7 @@ el sitio en internet, y actualizarse cuando cambie lo que el sitio hace (cuentas
 """
 from html import escape as e
 
-UPDATED = "22 de diciembre de 2026"
+UPDATED = "26 de diciembre de 2026"
 
 # COMPLETAR antes de publicar el sitio: son los datos de quien opera Yumori.
 OPERATOR = {"Nombre o razón social": "", "RUT": "", "Correo de contacto": "", "Domicilio en Chile": ""}
@@ -45,7 +45,7 @@ def privacy():
 Lo que buscas o filtras se usa solo para mostrarte los resultados y no se guarda.</p>
 <p>Tus productos favoritos se guardan <strong>únicamente en tu navegador</strong> (almacenamiento local). Para mostrar sus precios, el navegador solicita al catálogo sus identificadores de producto. La lista se guarda únicamente en tu navegador; no almacenamos una lista de favoritos en el servidor. Si la exportas para trasladarla a otra dirección del sitio, el archivo queda en tu dispositivo.</p>
 <h2>Registros técnicos</h2>
-<p>En su configuración actual, el servidor de Yumori no guarda registros de las visitas. Cuando el sitio se publique en internet, el proveedor de alojamiento podría registrar direcciones IP con fines de seguridad y funcionamiento; lo indicaremos aquí.</p>
+<p>El servidor guarda un registro de visitas para saber si el sitio funciona y qué buscadores y asistentes lo consultan: fecha, página, resultado, tipo de navegador y sitio de origen. <strong>No incluye tu dirección IP, cookies, lo que buscas ni tus favoritos</strong>, y se borra después de unos 30 días. Aparte, si una conexión falla, el registro de errores puede incluir la dirección IP y la página pedida; lo usamos solo para resolver fallas y por seguridad.</p>
 <h2>Servicios de terceros</h2>
 <ul>
 <li><strong>Imágenes de productos:</strong> se cargan directamente desde los servidores de las tiendas (por ejemplo <code>cdn.shopify.com</code> y los sitios de cada tienda). Al mostrarlas, tu navegador se conecta a esos servidores, que pueden ver tu dirección IP y datos técnicos del navegador, como en cualquier página web. No les enviamos la dirección de Yumori como referencia.</li>

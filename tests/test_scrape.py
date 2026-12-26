@@ -9,6 +9,7 @@ from unittest import mock
 
 from db import connect, done_today, read_any, save
 from scrapers import http, jsonld, shopify, woocommerce
+import scrape
 from scrapers.common import brand_from_title, gtin, short_title
 from scrapers import fx
 from scrapers.fx import fx_from
@@ -213,6 +214,26 @@ def test_unnie_title_size_brand_and_rating():
     assert item["image"] == "https://cdn/a.jpg" and json.loads(item["images"]) == ["https://cdn/a.jpg", "https://cdn/b.jpg"]  # conserva las imágenes extra
 
 
+def test_jumpseller_splits_options_only_when_prices_differ():
+    def read(opts, extra=""):
+        data = [{"variant": {"id": i, "sku": sku, "barcode": code, "stock": stock, "stock_unlimited": False}, "price": price, "discount": off,
+                 "values": [{"value": {"name": label}}]} for i, (label, price, off, sku, code, stock) in enumerate(opts)]
+        page = """<script type="application/ld+json">{"@type": "Product", "name": "Reedle Shot 100 (VT) - 20 o 50ml Serum", "sku": "R50", "productID": "8809416470016",
+            "brand": {"name": "VT"}, "offers": {"price": "12990", "availability": "InStock"}}</script>""" + extra
+        page += f'<script type="application/json" class="product-json">{json.dumps(data)}</script>' if opts else ""
+        with mock.patch.object(jsonld, "get", side_effect=["<loc>https://u.cl/r</loc>", page]), mock.patch.object(jsonld.time, "sleep"), mock.patch.object(jsonld, "log"):
+            items, end = scrape.collect(jsonld.jumpseller("u.cl"))
+        return [(i["ext_id"], i["title"], i["variant"], i["price"], i["available"], i["gtin"]) for i in items], end.partial
+
+    # caso real de Unnie (2026-12-26): el JSON-LD daba el precio de los sobres y el título decía 50 ml
+    got, partial = read([("50 ml", 44990.0, 0.0, "R50", "8809416470016", 1), ("10 sobres de 2 ml", 14990.0, 2000.0, "R2x10", "8803463007300", 0)])
+    assert got == [("R50", "Reedle Shot 100", "50 ml", 44990, 1, "08809416470016"), ("R2x10", "Reedle Shot 100", "10 sobres de 2 ml", 12990, 0, None)] and not partial
+    one = [("R50", "Reedle Shot 100 50ml", None, 12990, 1, "08809416470016")]
+    assert read([("Tono 1", 12990.0, 0.0, "T1", None, 0), ("Tono 2", 12990.0, 0.0, "T2", None, 3)]) == (one, False)  # mismo precio: un solo item
+    assert read([]) == (one, False)  # sin opciones
+    assert read([], '"lowPrice": "12990.0", "highPrice": "44990.0"') == ([], True)  # precios distintos que no se pueden atribuir: no se publica
+
+
 def test_woocommerce_keeps_short_and_long_description():
     prod = {"id": 1, "sku": "", "name": "Kit", "brands": [], "permalink": "https://k.cl/p/", "images": [], "average_rating": "0", "review_count": 0,
             "prices": {"currency_code": "CLP", "currency_minor_unit": 0, "price": "1000", "regular_price": "1000"}, "is_in_stock": True,
@@ -343,6 +364,7 @@ if __name__ == "__main__":
     test_brand_from_title_suffix()
     test_jsonld_products_to_items()
     test_unnie_title_size_brand_and_rating()
+    test_jumpseller_splits_options_only_when_prices_differ()
     test_woocommerce_keeps_short_and_long_description()
     test_429_is_not_retried()
     test_html_where_json_is_expected_is_a_block_and_not_retried()
