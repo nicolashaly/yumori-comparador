@@ -416,6 +416,9 @@ a.line:hover .line-name { text-decoration: underline; }
 .videos:hover .videos-phone { transform: rotate(0); }
 .videos-apps { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: var(--s-2); }
 .videos-apps a { display: flex; align-items: center; gap: var(--s-3); min-height: 60px; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: #fff; color: #2B2730; line-height: 1.2; text-decoration: none; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.videos-apps .only-touch { display: none; }
+@media (hover: none) and (pointer: coarse) { .videos-apps .only-touch { display: flex; } .videos-apps .only-desktop { display: none; } }
+.videos-apps small { overflow-wrap: anywhere; }
 .videos-apps a:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
 .videos-apps a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .videos-apps small { display: block; font-size: var(--fs-xs); color: #6A6470; }

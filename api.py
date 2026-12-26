@@ -2,6 +2,7 @@
 import json
 import re
 import sqlite3
+import unicodedata
 from collections import Counter
 from contextlib import closing
 from datetime import datetime
@@ -20,9 +21,19 @@ import legal
 
 PREFIX = "/api/v1"
 VIDEO_SITES = (("YouTube", "https://www.youtube.com/results?search_query="), ("TikTok", "https://www.tiktok.com/search?q="))  # solo enlaces: nada de ellos se carga en el sitio. YouTube va primero porque se puede buscar sin cuenta
+TIKTOK_TAG = "https://www.tiktok.com/tag/"
+NOT_BRAND_TAG = {"rude", "cloe", "nida"}  # marcas cuyo hashtag es una palabra común: mostraría videos de otra cosa
 SORTS = {"", "precio_asc", "precio_desc", "ahorro", "nombre", "descuento", "precio_ml", "reciente"}
 PARAMS = {"q", "marca", "tienda", "orden", "cat", "tipo", "piel", "ing", "min", "max", "multi",
           "oferta", "sinstock", "pagina", "packs", "seccion", "evento", "mini", "nuevo", "volvio", "regalo"}
+
+
+def tiktok_tag(brand):
+    """Hashtag de la marca ("La Roche-Posay" -> "larocheposay") o None si es ambiguo. Para el celular: la app de TikTok abre sus hashtags,
+    pero no sus búsquedas (no están en su apple-app-site-association; probado en un iPhone el 2026-12-26)."""
+    plain = unicodedata.normalize("NFKD", brand or "").encode("ascii", "ignore").decode().lower()
+    tag = re.sub(r"[^a-z0-9]", "", plain)
+    return tag if len(tag) > 3 and tag not in NOT_BRAND_TAG and " y " not in plain else None
 
 
 def response(status, data):
@@ -190,7 +201,9 @@ def detail(p, cat):
     sizes = [summary(s) for s in cat.sizes(p)]
     lowest = min((s["unit_price"]["price"]["amount"] for s in sizes), default=None)
     data["sizes"] = [dict(product=s, current=s["id"] == p.id, lowest_unit_price=s["unit_price"]["price"]["amount"] == lowest) for s in sizes]
-    data["videos"] = [dict(name=name, url=url + quote_plus(p.video_query)) for name, url in VIDEO_SITES] if p.video_query else []
+    tag = tiktok_tag(p.brand)
+    data["videos"] = [dict(name=name, url=url + quote_plus(p.video_query), mobile=dict(tag=tag, url=TIKTOK_TAG + tag) if tag and name == "TikTok" else None)
+                      for name, url in VIDEO_SITES] if p.video_query else []
     data["search_elsewhere"] = []
     if p.section == "dermocosmetica" and not p.is_pack:
         # Importación diferida: server importa api, y conserva el directorio existente.

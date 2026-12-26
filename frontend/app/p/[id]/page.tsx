@@ -171,7 +171,9 @@ export default async function ProductPage({ params, searchParams }: {
         {p.videos.length > 0 && <div className="videos">
           {p.image && <a className="videos-phone" href={safeUrl(p.videos[0].url)} target="_blank" rel="noopener noreferrer nofollow" tabIndex={-1} aria-hidden="true"><ProductImage src={p.image} alternatives={p.image_alternatives} name="" sizes="160px" /></a>}
           <div className="videos-text"><h2>Míralo en video</h2><p>Su textura, cómo se aplica y qué dice la gente que lo probó.</p></div>
-          <div className="videos-apps">{p.videos.map(site => safeUrl(site.url) && <a key={site.name} href={safeUrl(site.url)} target="_blank" rel="noopener noreferrer nofollow"><AppIcon name={site.name} /><span><small>Buscar en</small> <b>{site.name}</b></span><span className="sr-only"> videos de {p.name} (se abre en otra pestaña)</span></a>)}</div>
+          <div className="videos-apps">{p.videos.flatMap(site => [safeUrl(site.url) && <a key={site.name} className={site.mobile ? 'only-desktop' : undefined} href={safeUrl(site.url)} target="_blank" rel="noopener noreferrer nofollow"><AppIcon name={site.name} /><span><small>Buscar en</small> <b>{site.name}</b></span><span className="sr-only"> videos de {p.name} (se abre en otra pestaña)</span></a>,
+            // Sin target: así el celular abre la app de TikTok si está instalada
+            site.mobile && <a key={`${site.name}-app`} className="only-touch" href={safeUrl(site.mobile.url)} rel="noopener noreferrer nofollow"><AppIcon name={site.name} /><span><small>#{site.mobile.tag} en</small> <b>{site.name}</b></span></a>])}</div>
           <p className="videos-note">No elegimos los videos y algunos pueden ser publicidad. TikTok puede pedirte iniciar sesión.</p>
         </div>}
         <div className="facts">

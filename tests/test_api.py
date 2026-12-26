@@ -291,6 +291,9 @@ class ApiTests(unittest.TestCase):
         self.assertTrue(detail["search_elsewhere"])
         self.assertEqual([(v["name"], v["url"].split("=")[0]) for v in detail["videos"]], [("YouTube", "https://www.youtube.com/results?search_query"), ("TikTok", "https://www.tiktok.com/search?q")])
         self.assertNotIn(" ", detail["videos"][0]["url"])
+        self.assertIsNone(detail["videos"][0]["mobile"])  # YouTube sí abre su app con una búsqueda
+        for brand, tag in (("La Roche-Posay", "larocheposay"), ("Avène", "avene"), ("Mary & May", "marymay"), ("VT", None), ("Rude", None), ("", None), (None, None)):
+            self.assertEqual(api.tiktok_tag(brand), tag)
         pack = next(p for p in self.cat.products if p.section == "dermocosmetica" and p.is_pack)
         self.assertEqual(self.detail(pack.id)["search_elsewhere"], [])
         asian = next(p for p in self.cat.products if len(p.offers) == 2)
