@@ -80,7 +80,7 @@ Producción sirve Next (Caddy → `api:3000`), así que el SEO se portó ahí co
   - **JSON-LD:** `gtin13` en el `Product` (2.174 productos con stock lo tienen en la base real) y `Organization` en el inicio (logo `icon.png`, 192 px).
 - **Siguiente:** desplegar y medir; luego el mínimo histórico en la meta description y `/minimos`.
 - **Informe de Black Friday 2026 (2026-12-09):** `/informes/black-friday-2026`, solo cifras agregadas (ver [funciones del sitio](../site/features.md#informes-de-eventos-2026-12-09-pedido-del-usuario)). Es la pieza para conseguir enlaces: al desplegar, enviarla en Search Console (Inspeccionar URL) y ofrecerla a medios y comunidades de skincare. Hueco a corregir para el próximo evento: el scraping no corrió el 27 ni el 28-nov, y 8 tiendas estuvieron sin leer del 21-oct al 24-nov.
-- **Bloqueado por el titular:** datos del operador en `legal.py` y `LEGAL_VISIBLE`; sin eso no conviene contador propio de clics, newsletter ni alertas. `legal.py` aún dice que la Ley 21.719 rige desde el 1-dic-2026: la Ley 21.855 (DO 23-11-2026) la aplazó al 15-10-2027 según fuentes jurídicas; confirmar en BCN antes de cambiar el texto.
+- **Bloqueado por el titular:** datos del operador en `legal.py` y `LEGAL_VISIBLE`; sin eso no conviene contador propio de clics, newsletter ni alertas.
 - **Descartado por ahora:** `llms.txt` (Google no lo usa), extensión de navegador, TikTok por API (privado sin auditoría), datos abiertos de precios. **Postergado:** slug en `/p/<id>`, cruces marca × tipo (riesgo de contenido a escala), push web, carrito con despacho, cuentas. Alertas por correo: mediano/largo plazo, con base de usuarios aparte en la EC2 (la base del sitio se reemplaza entera al publicar) y respaldos.
 
 ## Pendiente
