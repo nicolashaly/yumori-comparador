@@ -6,7 +6,7 @@
 | Tarea | Cuándo | Qué corre |
 |---|---|---|
 | `Yumori-scrape` | Todos los días a las 07:00 (por defecto) **y** 2 min después de iniciar sesión | `scrape.py --diario` |
-| `Yumori-ratings` | Domingos 10:00 | `ratings.py` (~5 horas, 5 s entre fichas) |
+| `Yumori-ratings` | Domingos 10:00 | `ratings.py` (~5 horas, 5 s entre fichas; si se corta, la corrida siguiente lee solo lo que faltó) |
 
 - **Hora del PC:** la del sistema, que es la de Chile (`America/Santiago`, con cambio de horario incluido).
 - **Cambiar la hora:** `powershell -ExecutionPolicy Bypass -File install_schedule.ps1 -Hora 09:00`.

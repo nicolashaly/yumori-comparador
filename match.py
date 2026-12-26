@@ -128,6 +128,7 @@ def load_ex(db, gtin=True, preserve_spf=True, llm=True):
     groups = defaultdict(list)
     for r in rows:
         groups[key_of(r[4], f"{r[2]} {r[3] or ''}", brands, preserve_spf=preserve_spf)].append(r)
+    size_by_gtin(groups)
     # una tienda a veces omite el tamaño en el título: se une al único grupo con tamaño y mismas palabras
     sized = defaultdict(list)
     for k in groups:
@@ -157,6 +158,27 @@ def load_ex(db, gtin=True, preserve_spf=True, llm=True):
     groups, similar, stats2 = merge_similar(groups, pesos)
     groups, by_llm, stats3 = merge_llm(groups, origin, llm_pairs(db) if llm else [])
     return groups, {"origin": origin, "gtin": merged, "similar": similar, "llm": by_llm, "stats": stats + stats2 + stats3}
+
+
+def size_by_gtin(groups):
+    """Una tienda publica dos tamaños con el mismo título y sin decirlos (Dermotienda: Anaphase+ de 200 y 400 ml): si sus códigos son
+    distintos, cada listing toma el tamaño que otros listings declaran con ese código. Solo en ese caso; modifica `groups`."""
+    sizes = defaultdict(set)
+    for k, rs in groups.items():
+        for r in rs:
+            if k[2] and r[15]:
+                sizes[r[15]].add(k[2])
+    for k in [k for k in groups if not k[2]]:
+        codes = defaultdict(set)
+        for r in groups[k]:
+            if r[15]:
+                codes[r[1]].add(r[15])
+        if not any(len(c) > 1 for c in codes.values()):
+            continue
+        rows = groups.pop(k)
+        for r in rows:
+            size = sizes.get(r[15], ())
+            groups[(k[0], k[1], next(iter(size)), k[3]) if len(size) == 1 else k].append(r)
 
 
 def sortkey(k):

@@ -12,7 +12,7 @@ from urllib.parse import quote_plus, urlsplit, urlencode
 import basket
 import routine
 from catalog import PAGE_SIZE, INTL_STORES, DEAL_DAYS, DEAL_SHOW, WEEK_DAYS, DEAL_PCT, all_events, live_event, in_event, clp_estimate, event_for, local_day, store_name
-from db import BY_BRAND
+from db import BY_BRAND, PARTIAL
 from describe import GROUPS, HAIR, describe
 from match import words
 from shipping import SHIPPING, REVIEWED
@@ -99,7 +99,7 @@ def shipping(store):
 def offer(o, cat, international=False):
     status = ("stale" if o.stale else "missing" if o.gone else "suspect" if o.suspect
               else "available" if o.available else "out_of_stock")
-    labels = {"stale": "Sin conexión", "missing": "Sin actualizar" if o.store in BY_BRAND else "No aparece en la tienda",
+    labels = {"stale": "Sin conexión", "missing": "Sin actualizar" if o.store in BY_BRAND or o.store in PARTIAL else "No aparece en la tienda",
               "suspect": "Precio por confirmar", "available": "Disponible", "out_of_stock": "Sin stock"}
     amount = o.cents if international else o.price
     data = dict(store=o.store, store_name=store_name(o.store), url=safe_url(o.url),

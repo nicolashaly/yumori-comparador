@@ -40,7 +40,7 @@ Cuarto criterio del [matching](matching.md), después del texto, el GTIN y el no
 | `sombra` | Dice que sí, en modo `shadow`. Al pasar a `apply`, se clasifica con el umbral sin volver a consultar | no |
 | `aplicada` | Dice que sí con confianza ≥ umbral, en `apply` | **sí** |
 | `revision` | Dice que sí con confianza bajo el umbral, en `apply`. Aparece en la vista `llm_review` | no |
-| `aprobada` / `rechazada` | Revisión manual (`python -m llm_match aprobar ID` / `rechazar ID`, que también separa una `aplicada`) | **sí** / no |
+| `aprobada` / `rechazada` | Revisión manual (`python -m llm_match aprobar ID` / `rechazar ID`, que también separa una `aplicada` o `aprobada`) | **sí** / no |
 
 Los pares se guardan por la clave de texto de cada lado (`match.key_id`, el mismo hash que `catalog.pid_of`).
 

@@ -139,6 +139,15 @@ def test_product_with_two_gtins_is_not_split_and_is_listed_as_conflict():
     assert sorted(codes) == [G1, G2] and codes[G1] == [("a.cl", "Anua Heartleaf Toner 250ml")]
 
 
+def test_same_title_with_two_codes_in_one_store_takes_the_size_of_each_code():
+    from match import load
+    same = "Anua Heartleaf Toner"  # Dermotienda: Anaphase+ de 200 y 400 ml con el mismo título
+    rows = [("a.cl", same, G1), ("a.cl", same, G2), ("b.cl", "Anua Heartleaf Toner 200ml", G1), ("c.cl", "Anua Heartleaf Toner 400ml", G2)]
+    groups = load(_gtin_db(*rows))
+    assert sorted((k[2], sorted(r[1] for r in rs)) for k, rs in groups.items()) == [(("200ml",), ["a.cl", "b.cl"]), (("400ml",), ["a.cl", "c.cl"])]
+    assert len(load(_gtin_db(*rows[:2]))) == 1  # nadie declara el tamaño: no se adivina, quedan juntos
+
+
 def test_similar_joins_a_shorter_name_of_the_same_brand_and_size():
     from match import load_ex
     db = _gtin_db(("a.cl", "Heartleaf Pore Control Cleansing Oil 200ml", None), ("b.cl", "Anua Heartleaf Pore Control Cleansing Oil Renewed 200ml", None),
@@ -185,6 +194,7 @@ if __name__ == "__main__":
     test_gtin_never_joins_a_pack_a_mini_or_another_size()
     test_gtin_used_twice_by_one_store_identifies_nothing()
     test_product_with_two_gtins_is_not_split_and_is_listed_as_conflict()
+    test_same_title_with_two_codes_in_one_store_takes_the_size_of_each_code()
     test_similar_joins_a_shorter_name_of_the_same_brand_and_size()
     test_similar_never_joins_when_in_doubt()
     test_is_pack_words()

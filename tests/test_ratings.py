@@ -154,6 +154,28 @@ def test_run_omite_fichas_retiradas():
     assert db.execute("SELECT rating FROM listing WHERE url='a/retirada'").fetchone() == (4.5,)  # conserva su nota
 
 
+def test_run_retoma_pasada_cortada():
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE listing(id INTEGER PRIMARY KEY, store, ext_id, url, last_seen, rating, reviews, gtin)")
+    db.execute("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    db.executemany("INSERT INTO listing(store, url) VALUES(?,?)", [("a.cl", "a/1"), ("b.cl", "b/3"), ("b.cl", "b/1"), ("b.cl", "b/2"), ("c.cl", "c/1")])
+
+    def pasada(responses, **kw):
+        with patch.object(ratings, "get", side_effect=responses) as get, patch.object(ratings.time, "sleep"), patch.object(ratings, "log"):
+            try:
+                ratings.run(db, ["a.cl", "b.cl", "c.cl"], **kw)
+            except KeyboardInterrupt:  # el proceso se corta a medias
+                db.rollback()
+        return [c.args[0] for c in get.call_args_list]
+
+    todo = ["a/1", "b/1", "b/2", "b/3", "c/1"]
+    assert pasada(["", "", KeyboardInterrupt], resume=True) == todo[:3]
+    assert pasada([""] * 5) == todo  # una corrida a mano no usa ni mueve la marca
+    assert pasada(["", KeyboardInterrupt], resume=True) == ["b/2", "b/3"]  # la ficha del corte se vuelve a pedir
+    assert pasada(["", ""], resume=True) == ["b/3", "c/1"]
+    assert pasada([""] * 5, resume=True) == todo  # la pasada terminó: la siguiente parte de cero
+
+
 def test_get_codifica_url_no_ascii():
     asked = []
 
@@ -179,5 +201,6 @@ if __name__ == "__main__":
     test_errores_transitorios_pausan_antes_de_siguiente_ficha()
     test_run_limite_y_tienda_vacia()
     test_run_omite_fichas_retiradas()
+    test_run_retoma_pasada_cortada()
     test_get_codifica_url_no_ascii()
     print("ok")

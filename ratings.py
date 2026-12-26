@@ -3,6 +3,7 @@
 Es lento (1 request por producto, ~1 hora en total): correr aparte y de vez en cuando, no junto con scrape.py.
 De la misma página (cero requests nuevos) saca el código de barras (GTIN) del producto principal, que Shopify no trae en products.json.
 Uso: python ratings.py [dominio ...] [--limit N]   (--limit: solo las primeras N URL de cada tienda, para pruebas)
+Sin argumentos, si la corrida anterior se cortó, sigue donde quedó.
 """
 import re
 import sys
@@ -55,13 +56,19 @@ def gtins_for(listings, codes):
     return [(i, c) for i, ext in listings if (c := codes.get(ext) or (codes.get(None) if len(listings) == 1 else None))]
 
 
-def run(db, stores, limit=None):
-    """Lee las tiendas en orden; un bloqueo corta solo la tienda actual."""
+def run(db, stores, limit=None, resume=False):
+    """Lee las tiendas en orden; un bloqueo corta solo la tienda actual.
+    resume: si la pasada anterior se cortó, lee solo lo que le faltó (meta 'ratings:last' = última ficha leída, "<tienda> <url>")."""
     log("ratings: inicio")
+    last = resume and db.execute("SELECT value FROM meta WHERE key='ratings:last'").fetchone()
+    last_store, last_url = last[0].split(" ", 1) if last else (None, "")
+    if last_store in stores:
+        stores = stores[stores.index(last_store):]
+        log(f"ratings: retoma la pasada cortada, después de {last_url}")
     for store in stores:
         urls = [r[0] for r in db.execute(  # solo lo que vino en la última lectura de la tienda: las fichas retiradas dan 404
-            "SELECT DISTINCT url FROM listing WHERE store=? AND (last_seen IS NULL OR last_seen=(SELECT MAX(last_seen) FROM listing WHERE store=?))",
-            (store, store))][:limit]
+            "SELECT DISTINCT url FROM listing WHERE store=? AND (last_seen IS NULL OR last_seen=(SELECT MAX(last_seen) FROM listing WHERE store=?)) ORDER BY url",
+            (store, store)) if store != last_store or r[0] > last_url][:limit]
         con = gtins = 0
         status = "listo"
         for i, url in enumerate(urls, 1):
@@ -81,6 +88,8 @@ def run(db, stores, limit=None):
             for lid, code in found:  # solo si hay código: nunca se pisa uno existente con NULL
                 db.execute("UPDATE listing SET gtin=? WHERE id=?", (code, lid))
             gtins += len(found)
+            if resume:
+                db.execute("INSERT OR REPLACE INTO meta VALUES('ratings:last', ?)", (f"{store} {url}",))
             db.commit()  # una transacción corta por producto: así no bloquea a scrape.py ni al sitio mientras espera al siguiente request
             con += rating is not None
             if i % 50 == 0:
@@ -88,6 +97,9 @@ def run(db, stores, limit=None):
             time.sleep(DELAY)
         db.commit()
         log(f"{store}: {status}, {con} de {len(urls)} productos con reseñas, {gtins} listings con código de barras")
+    if resume:
+        db.execute("DELETE FROM meta WHERE key='ratings:last'")
+        db.commit()
     log("ratings: fin")
 
 
@@ -96,4 +108,4 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     limit = int(args.pop(args.index("--limit") + 1)) if "--limit" in args else None
     args = [a for a in args if a != "--limit"]
-    run(db, args or [s for s in JUDGEME if s not in PAUSED], limit)
+    run(db, args or [s for s in JUDGEME if s not in PAUSED], limit, resume=not args and limit is None)

@@ -4,7 +4,7 @@
   python -m llm_match resumen          decisiones por estado, llamadas, tokens y costo
   python -m llm_match revisar          decisiones pendientes de revisión manual
   python -m llm_match aprobar ID ...   las une (el catálogo las toma al recargarse)
-  python -m llm_match rechazar ID ...  también separa una unión ya aplicada
+  python -m llm_match rechazar ID ...  también separa una unión ya aplicada o aprobada
 """
 import dataclasses
 import json
@@ -25,9 +25,9 @@ def review(db):
 
 def decide(db, ids, status):
     ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    from_ = ("revision", "aplicada") if status == "rechazada" else ("revision", "revision")
+    from_ = ("revision", "aplicada", "aprobada") if status == "rechazada" else ("revision",)
     with db:
-        n = sum(db.execute("UPDATE llm_decision SET status = ?, reviewed_at = ? WHERE id = ? AND status IN (?, ?)", (status, ts, int(i), *from_)).rowcount
+        n = sum(db.execute(f"UPDATE llm_decision SET status = ?, reviewed_at = ? WHERE id = ? AND status IN ({','.join('?' * len(from_))})", (status, ts, int(i), *from_)).rowcount
                 for i in ids)
     print(f"{n} de {len(ids)} marcadas como {status}")
 

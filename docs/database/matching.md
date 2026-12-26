@@ -16,6 +16,7 @@ El matching (`match.py`) agrupa listings de distintas tiendas en un mismo produc
   - Numeración ("No1") y "Centellian 24": sin efecto.
   - Juntar "Skin 1004" también en el vendor: Bom Beauty lo trae así en 7 listings, dos de ellos "Ampoule (2 tamaños)" sin tamaño, y reconocer su marca sacaba a Viero y Ahumada de dos grupos buenos por ambigüedad.
 - **Un listing sin tamaño** se une al único grupo con tamaño que tenga las mismas palabras, solo si su precio está a ±30% del grupo. Así no se une una miniatura con el tamaño normal. Entre monedas, el precio se compara en pesos.
+- **Dos tamaños con el mismo título en una tienda** (`size_by_gtin`, desde el 2026-12-24): si una tienda repite el título sin tamaño con códigos distintos, cada listing toma el tamaño que otros listings declaran con ese código. Si nadie lo declara, no se adivina. Medido en la base real: solo cambian dos productos, Ducray Anaphase+ (Dermotienda, 200 y 400 ml) y Holika Aloe 99% (Sokobox, 55 ml y otro sin tamaño declarado), que mezclaban envases en una ficha.
 - **El id del producto** es un hash de la clave: cambiar la clave cambia los ids. Los ids que cambian quedan con un alias (ver [más abajo](#ids-estables-alias)).
 
 ## Unión por GTIN (2026-10-04)

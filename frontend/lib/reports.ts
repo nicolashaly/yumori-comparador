@@ -12,7 +12,9 @@ export type Report = {
   sections: Record<string, Row>; kinds: Record<string, Row>;
   stores: (Row & { store: string; name: string; read_days: string[]; last_before: string | null; before_gap: boolean })[];
   missing_days: string[];
+  excluded: string[];  // tiendas que solo se leen en parte (db.PARTIAL): no se sabe qué productos se vieron durante el evento
+  corrected?: string;  // día en que se corrigieron las cifras ya publicadas
 };
 // Map y no objeto: un slug de la URL como "constructor" o "__proto__" no debe encontrar nada heredado.
-export const REPORTS = new Map<string, Report>([[blackFriday2026.slug, blackFriday2026 as Report]]);
+export const REPORTS = new Map<string, Report>([[blackFriday2026.slug, { ...blackFriday2026, corrected: '2026-12-24' } as Report]]);
 export const reportPath = (slug: string) => `/informes/${slug}`;

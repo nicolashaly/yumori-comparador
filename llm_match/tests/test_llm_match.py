@@ -250,5 +250,7 @@ def test_llm_sees_the_variant_and_an_applied_union_can_be_undone(db):
     assert title.endswith("(Pack 2)")
     decide(db, [did], "aprobada")  # aprobar no toca lo ya aplicado; rechazar sí lo separa
     assert db.execute("SELECT status FROM llm_decision").fetchone() == ("aplicada",)
-    decide(db, [did], "rechazada")
-    assert db.execute("SELECT status FROM llm_decision").fetchone() == ("rechazada",)
+    for was in ("aplicada", "aprobada"):
+        db.execute("UPDATE llm_decision SET status = ?", (was,))
+        decide(db, [did], "rechazada")
+        assert db.execute("SELECT status FROM llm_decision").fetchone() == ("rechazada",)

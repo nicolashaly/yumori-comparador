@@ -31,6 +31,15 @@ def test_cmr_tile_price_for_everyone_is_the_price_and_card_price_goes_apart():
     assert b["price"] == 17509 and b["card_price"] == 13132 and b["card_name"] == "CMR Falabella" and b["compare_at"] is None
 
 
+def test_wednesday_price_is_not_the_price():
+    # tile real del viernes 2026-12-25: $41.990 hoy, $39.199 "Todos los miércoles", $55.999 tachado
+    page = (FIXTURE.parent / "ahumada_tile_miercoles.html").read_text(encoding="utf-8")
+    items, dropped, _ = parse_listing(page)
+    assert not dropped and [(i["ext_id"], i["price"], i["compare_at"], i["card_price"], i["available"]) for i in items] == [("93545", 41990, 55999, None, 1)]
+    only_wednesday = page.replace("price-stack__row--base", "price-stack__row--otra")  # sin precio de hoy no se inventa uno
+    assert parse_listing(only_wednesday)[1] == {"sin precio o nombre": ["Serum Eucerin Hyaluron Filler Epigenetic 30 mL"]}
+
+
 def test_out_of_stock_tile_is_kept_unavailable():
     c = parse_listing(tiles())[0][2]
     assert c["available"] == 0 and c["price"] == 31509 and c["vendor"] == "Isispharma"
@@ -114,6 +123,7 @@ if __name__ == "__main__":
     test_brand_in_the_middle_of_the_title_is_removed()
     test_normal_tile_has_sale_price_and_compare_at()
     test_cmr_tile_price_for_everyone_is_the_price_and_card_price_goes_apart()
+    test_wednesday_price_is_not_the_price()
     test_out_of_stock_tile_is_kept_unavailable()
     test_compare_at_only_when_greater_than_price()
     test_show_more_button_marks_the_page_incomplete()

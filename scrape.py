@@ -9,7 +9,7 @@ import time
 from datetime import datetime, timezone
 
 import publish_db
-from db import BY_BRAND, DB, PAUSED, connect, done_today, read_any, save, short_read
+from db import BY_BRAND, DB, PARTIAL, PAUSED, connect, done_today, read_any, save, short_read
 from scrapers import brand_text
 from scrapers.common import ScrapeCompletion
 from scrapers.dbs import dbs
@@ -65,9 +65,11 @@ def scrape_store(db, domain, run):
         items, completion = collect(STORES[domain](domain))
         at = None if completion.complete and not completion.partial else short_read(db, domain, len(items))
         partial = completion.partial or at is not None
-        if domain in BY_BRAND:
-            at = None  # la cobertura la acredita metadata por marca, no la fecha global
-        if partial and domain not in BY_BRAND and at is None:
+        if domain in BY_BRAND or domain in PARTIAL:
+            # BY_BRAND: la cobertura la acredita metadata por marca. PARTIAL: siempre es parcial; con la fecha anterior quedaría congelada
+            # para siempre y lo que dejó de venir seguiría con stock ("Sin actualizar" ya dice que no sabemos si lo sacaron)
+            at = None
+        elif partial and at is None:
             at = db.execute("SELECT MAX(last_seen) FROM listing WHERE store = ?", (domain,)).fetchone()[0]
             at = at or "1970-01-01T00:00:00+00:00"
         total, changed = save(db, domain, items, seen_at=at,

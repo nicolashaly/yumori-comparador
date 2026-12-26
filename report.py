@@ -18,7 +18,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from catalog import DB, DEAL_DAYS, DEAL_PCT, Catalog, all_events, local_day, opens, store_name
-from db import anomaly
+from db import PARTIAL, anomaly
 from match import words
 
 OUT = Path(__file__).parent / "frontend" / "content" / "informes"
@@ -71,6 +71,8 @@ def event_report(db, cat, ev, after):
     for p in cat.products:
         bf_by_store = {}
         for o in p.offers:
+            if o.store in PARTIAL:  # cada día trae solo una parte: no sabemos qué productos vimos durante el evento
+                continue
             rows, days = hist.get(o.listing_id), reads.get(o.store, [])
             during = [d for d in days if first <= d <= end]
             if not rows or not during:
@@ -118,6 +120,7 @@ def event_report(db, cat, ev, after):
         stores=[dict(store=s, name=store_name(s), **by_store[s], read_days=[d for d in reads.get(s, []) if first <= d <= end],
                      last_before=next((d for d in reversed(reads.get(s, [])) if d < first), None),
                      before_gap=not any(ref_from <= d < first for d in reads.get(s, []))) for s in stores],
+        excluded=sorted({store_name(o.store) for p in cat.products for o in p.offers if o.store in PARTIAL}, key=words),
         missing_days=[d for d in window if not any(d in reads.get(s, []) for s in stores)],
     )
 

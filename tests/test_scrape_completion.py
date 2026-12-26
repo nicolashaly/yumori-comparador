@@ -10,6 +10,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import scrape
+from api import offer
+from catalog import Catalog, missing
 from db import connect, save
 from scrapers.common import ScrapeCompletion
 from scrapers.http import Blocked
@@ -69,6 +71,26 @@ class CompletionTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT status FROM scrape_run").fetchone()[0], "parcial")
             self.assertEqual(set(db.execute("SELECT last_seen FROM listing")), {(OLD,)})
             self.assertEqual(db.execute("SELECT value FROM meta WHERE key='observed:a'").fetchone()[0], OLD)
+
+    def test_partial_by_design_store_keeps_its_date_moving(self):
+        # caso real: Paris y Farmaloop quedaron con last_seen congelado del 10-oct al 23-dic y lo que dejó de venir seguía con stock
+        with database() as (db, _), patch.object(scrape, "log"):
+            domain = "www.paris.cl"
+            names = "Rice Snail Peach Propolis Green Ginseng Lotus Honey Bamboo Cherry".split()
+            items = [dict(item(i), title=f"{n} Serum 30ml") for i, n in enumerate(names)]
+            save(db, domain, items, seen_at=OLD)
+            def gen(_):
+                yield from items[:4]
+                return ScrapeCompletion(True)
+            with patch.dict(scrape.STORES, {domain: gen}):
+                scrape.scrape_store(db, domain, "run")
+            ids = dict(db.execute("SELECT ext_id, id FROM listing"))
+            self.assertEqual(db.execute("SELECT status FROM scrape_run").fetchone()[0], "parcial")
+            self.assertEqual(set(missing(db)), {ids[str(i)] for i in range(4, 10)})
+            cat = Catalog(db, sync=False)
+            unseen = [p for p in cat.products if p.offers[0].gone]
+            self.assertTrue(unseen and all(not p.in_stock and p.listed_in_chile for p in unseen))  # sin precio confirmado, pero sigue en el sitemap
+            self.assertEqual(offer(unseen[0].offers[0], cat)["status_label"], "Sin actualizar")
 
     def test_certified_complete_read_of_a_smaller_store_is_ok_and_marks_the_rest_missing(self):
         from catalog import missing

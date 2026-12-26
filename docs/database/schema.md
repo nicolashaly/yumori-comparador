@@ -26,6 +26,7 @@ SQLite en `data/yumori.db`, fuera de git: cada PC tiene su propia base y su prop
 - **`meta`**: clave → valor.
   - `scraped:<tienda>`: la última lectura con `total > 0`.
   - `run:done`: el inicio de la última corrida completa (`scrape.py` sin argumentos).
+  - `ratings:last`: última ficha leída por `ratings.py` (`<tienda> <url>`). Existe solo mientras la pasada no termina; con ella la corrida siguiente sigue donde quedó.
   - `yesstyle:<marca>` y `stylevana:<marca>`: la última lectura completa de esa marca. Lo usan las tiendas leídas por marca (`db.BY_BRAND`) para su rotación y para `catalog.missing()`.
   - `stylevana404:<marca>`: marca sin página en Stylevana. No se vuelve a pedir en 30 días.
 - **`fx`**: `date` y `usd_clp`, el dólar observado por día (`mindicador.cl`, o la CMF si falla).
@@ -50,7 +51,7 @@ Hay una sola regla, `db.anomaly(precio, referencia, moneda)`, que usan tanto `sa
 
 ## Estados que se derivan de los datos
 - **"Sin conexión"** (`Catalog.stale`): la última lectura confirmada de la tienda es anterior al inicio de la última corrida completa (`run:done`).
-- **"No aparece en la tienda"** (`catalog.missing()`): el `last_seen` del listing es anterior a la última lectura de su tienda. En las tiendas de `db.BY_BRAND` (YesStyle y Stylevana) se mira por marca y el texto es "Sin actualizar".
+- **"No aparece en la tienda"** (`catalog.missing()`): el `last_seen` del listing es anterior a la última lectura de su tienda. En las tiendas de `db.BY_BRAND` (YesStyle y Stylevana) se mira por marca y el texto es "Sin actualizar". En las de `db.PARTIAL` (Paris y Farmaloop) toda lectura es parcial, pero su `last_seen` sí avanza: lo que no vino en la última también queda "Sin actualizar".
 - **Lecturas cortadas:** el adaptador declara `ScrapeCompletion.partial`; `short_read()` conserva además la defensa del 80%, salvo que el adaptador declare `ScrapeCompletion.complete` (comprobó que leyó todo, como Novasalud contra su contador): así una tienda que se achica de verdad no queda parcial para siempre. Fuera de tiendas por marca, `last_seen` no avanza en lecturas incompletas, aunque se actualicen los precios observados. Por marca, solo un marcador de cobertura completa permite inferir faltantes; una visita parcial se registra por separado.
 
 Ver [arquitectura del scraping](../scraping/architecture.md#estados-no-confirmados).

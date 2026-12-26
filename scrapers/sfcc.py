@@ -7,6 +7,8 @@ nada de eso se pide jamás. Si una página aún muestra el botón `show-more`, l
 Trampa de precios: en un tile con `cmr-price-display` el precio grande (con el logo de CMR Falabella) es el de quien paga con esa tarjeta;
 el precio para todos va en `.cmr-price-display .value[content]`. Ese precio es `price`; el de la tarjeta se guarda aparte en
 `card_price`/`card_name` (dato actual, sin historial) y nunca cuenta como mejor precio. El precio por litro o kilo (`.preccio-fracionado`) se ignora.
+Otra: un tile con `price-stack` trae el precio de hoy (fila `--base`) y el de "Todos los miércoles" (fila `--dermo`), que solo vale ese día:
+`price` es el de la fila base y el de miércoles se ignora.
 Un tile no trae EAN: `gtin` queda en None.
 """
 import re
@@ -69,7 +71,7 @@ class Tiles(HTMLParser):
         if self.tile is None:
             if tag == "div" and "product-tile" in cls and a.get("data-pid"):
                 self.tile = dict(pid=a["data-pid"], cats=a.get("data-categories", ""), sales="", brand="", title="", href=None, image=None,
-                                 alt=None, cmr=None, strike=None, unavailable=False, card_badge=False)
+                                 alt=None, cmr=None, base=None, strike=None, unavailable=False, card_badge=False)
                 self.depth, self.stack = 1, []
             return
         t = self.tile
@@ -90,6 +92,9 @@ class Tiles(HTMLParser):
                 t["cmr"] = int(a["content"])
             elif self.ctx("strike-through"):
                 t["strike"] = int(a["content"])
+        elif tag == "span" and "price-stack__value" in cls and a.get("content", "").isdigit():
+            if self.ctx("price-stack__row--base"):
+                t["base"] = int(a["content"])
         elif tag == "button" and "product-tile-add-to-cart" in cls:
             t["unavailable"] = a.get("data-is-unavailable") == "true"
 
@@ -149,7 +154,7 @@ def parse_listing(page):
         title = " ".join(t["title"].split())
         cat = t["cats"].split(",")[0].strip().lower()
         sales = clp(t["sales"])
-        price = t["cmr"] or sales  # CMR: el precio para todos es el de .cmr-price-display, el grande es con tarjeta
+        price = t["cmr"] or t["base"] or sales  # CMR: el precio para todos es el de .cmr-price-display, el grande es con tarjeta
         if not title or not price or not t["href"]:
             dropped["sin precio o nombre"].append(title or t["pid"])
             continue

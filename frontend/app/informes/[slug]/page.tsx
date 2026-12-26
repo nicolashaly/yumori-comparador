@@ -88,6 +88,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
     <ul>
       {r.missing_days.length > 0 && <li>No hubo lecturas el {list(r.missing_days.map(day))}: una rebaja que duró solo esos días no aparece.</li>}
       {[...gaps].map(([last, names]) => <li key={last}>No leímos {list(names)} en las dos semanas previas: su precio de antes es el último que vimos, del {day(last)}. Una rebaja que empezó entre esa fecha y el evento puede contarse como del evento.</li>)}
+      {r.excluded.length > 0 && <li>No incluye {list(r.excluded)}: solo podemos leer una parte de su catálogo cada día, así que no sabemos qué precios seguían vigentes.{r.corrected && ` La primera versión sí las contaba; lo corregimos el ${day(r.corrected)}.`}</li>}
       <li>Leemos una vez al día: una oferta de pocas horas puede no aparecer.</li>
       <li>El mismo producto se reconoce entre tiendas por su nombre y tamaño, y puede haber errores.</li>
       <li>Yumori no participa oficialmente en {r.event.name} y las tiendas no pagan por aparecer.</li>

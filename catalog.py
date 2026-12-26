@@ -232,8 +232,9 @@ class Product:
     @property
     def listed_in_chile(self):
         """¿Alguna tienda chilena aún lo lista, con o sin stock y aunque esté sin conexión? Criterio del sitemap: no cambia con un
-        bloqueo pasajero (una tienda sin conexión marca todo sin stock) ni con cada quiebre de stock."""
-        return any(not o.gone for o in self.offers)
+        bloqueo pasajero (una tienda sin conexión marca todo sin stock) ni con cada quiebre de stock, ni con lo que una tienda de
+        db.PARTIAL no mostró en la última lectura (puede seguir a la venta)."""
+        return any(not o.gone or o.store in PARTIAL for o in self.offers)
 
     @property
     def in_stock(self):

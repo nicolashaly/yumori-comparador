@@ -30,6 +30,10 @@ def test_event_report_counts_only_what_we_saw():
     db.executemany("INSERT INTO scrape_run(run, store, started, status) VALUES('r', ?, ?, ?)", [
         ("a.cl", at(d), "ok") for d in ("2026-11-15", "2026-11-24", "2026-11-29", "2026-12-05")] + [
         ("a.cl", at("2026-11-25"), "error"), ("b.cl", at("2026-10-20"), "ok"), ("b.cl", at("2026-11-26"), "parcial")])
+    save(db, "www.paris.cl", [item(5, "Snail 96 Mucin Essence 100ml", 9000)])  # lectura parcial por diseño: no se sabe qué se vio en el evento
+    lid = db.execute("SELECT id FROM listing WHERE ext_id='5'").fetchone()[0]
+    db.execute("UPDATE price SET ts=? WHERE listing_id=?", (at("2026-11-24"), lid))
+    db.execute("INSERT INTO scrape_run(run, store, started, status) VALUES('r', 'www.paris.cl', ?, 'parcial')", (at("2026-11-24"),))
     r = event_report(db, Catalog(db, sync=False), EV, "2026-12-09")
     # 1 bajó 25% y volvió a su precio; 2 no cuenta su error de carga (no bajó); 3 nunca tuvo stock durante el evento (no entra);
     # 4 bajó menos de 10% frente al último precio que vimos (20-oct)
@@ -40,6 +44,7 @@ def test_event_report_counts_only_what_we_saw():
     a, b = r["stores"]  # orden alfabético
     assert (a["store"], a["read_days"], a["last_before"], a["before_gap"]) == ("a.cl", ["2026-11-24", "2026-11-29"], "2026-11-15", False)
     assert (b["store"], b["last_before"], b["before_gap"], b["discounted"]) == ("b.cl", "2026-10-20", True, 0)
+    assert r["excluded"] == ["Paris"]
     assert r["missing_days"] == ["2026-11-23", "2026-11-25", "2026-11-27", "2026-11-28", "2026-11-30"]  # la lectura con error no cuenta
 
 
