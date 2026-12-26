@@ -314,6 +314,18 @@ def test_price_anomalies():
     assert db.execute("SELECT price FROM price ORDER BY rowid").fetchall() == [(20000,), (1200,)]  # se guarda igual: el catálogo decide
 
 
+def test_arguments_that_are_not_a_store_are_rejected():
+    scrape.check_args([])
+    scrape.check_args(["unniebeauty.cl"])
+    for args, code in ((["--help"], None), (["-h"], None), (["unniebeauty.cl", "--otra"], "No es una tienda de STORES: --otra")):
+        try:
+            scrape.check_args(args)
+        except SystemExit as e:
+            assert e.code == code or str(e.code).startswith(code), e.code
+        else:
+            raise AssertionError(f"{args} no se rechazó")
+
+
 def test_each_store_leaves_a_scrape_run_row():
     import scrape
     db = connect(":memory:")

@@ -119,12 +119,23 @@ def report(db):
               + (f"  {error}" if error else ""))
 
 
+def check_args(args):
+    """Lo que no es una tienda se rechaza antes de tocar la red o la base (`--help` llegó a quedar en scrape_run como tienda)."""
+    if "-h" in args or "--help" in args:
+        print(__doc__.strip())
+        sys.exit()
+    unknown = [a for a in args if a not in STORES]
+    if unknown:
+        sys.exit(f"No es una tienda de STORES: {', '.join(unknown)}\n\n{__doc__.strip()}")
+
+
 if __name__ == "__main__":
     if "--estado" in sys.argv:
         report(connect(DB))
         sys.exit()
     daily = "--diario" in sys.argv
     sys.argv = [a for a in sys.argv if a != "--diario"]
+    check_args(sys.argv[1:])
     if daily and done_today(connect(DB)):
         log("scrape: ya hubo una corrida completa hoy, se omite")
         sys.exit()
