@@ -339,9 +339,8 @@ def key_id(k):
 
 
 def spf_of(rows):
-    """-> (menciona filtro solar, intensidades declaradas). Dos grupos con distinta respuesta no son el mismo producto."""
-    texts = [words(f"{r[2]} {r[3] or ''}") for r in rows]
-    return any(SPF.search(t) for t in texts), frozenset(n for t in texts for n in re.findall(r"\b(?:spf|fps)\s*(\d+)", t))
+    """-> intensidades de filtro solar declaradas. Dos grupos que declaran intensidades distintas no son el mismo producto."""
+    return frozenset(n for r in rows for n in re.findall(r"\b(?:spf|fps)\s*(\d+)", words(f"{r[2]} {r[3] or ''}")))
 
 
 # variantes que se excluyen: un código o un par del LLM entre dos de ellas es un error de la tienda (Ecofarmacias publicaba Neovadiol Post-Menopausia
@@ -362,7 +361,7 @@ def variant_clash(va, vb):
 def merge_llm(groups, origin, pairs):
     """Cuarto criterio (ADR-012): une los grupos de un par de claves de texto que el LLM o la revisión manual aprobaron (`pairs`, de
     db.llm_pairs). El LLM solo propone: aquí se vuelven a exigir las salvaguardas de siempre, y cada bloqueo se cuenta en `stats`:
-    misma tienda, pack, miniatura, tamaños declarados distintos, filtro solar distinto y variante distinta (EXCLUSIVE). Un par cuyos listings ya no están (`llm_sin_grupo`)
+    misma tienda, pack, miniatura, tamaños declarados distintos, SPF declarados distintos y variante distinta (EXCLUSIVE). Un par cuyos listings ya no están (`llm_sin_grupo`)
     se ignora. Es transitivo (A-B y B-C dejan un grupo) porque cada unión vuelve a comprobar la misma tienda sobre lo ya acumulado.
     La clave del unido es la del grupo con más listings (como en merge_gtin). -> (grupos, {clave ganadora: [claves absorbidas]}, stats)"""
     stats = Counter(llm_uniones=0, llm_sin_grupo=0, llm_misma_tienda=0, llm_pack=0, llm_miniatura=0, llm_tamano=0, llm_spf=0, llm_variante=0)
@@ -384,7 +383,7 @@ def merge_llm(groups, origin, pairs):
             stats["llm_miniatura"] += 1
         elif ga[2] and gb[2] and ga[2] != gb[2]:
             stats["llm_tamano"] += 1
-        elif spf_of(ra) != spf_of(rb):
+        elif spf_of(ra) and spf_of(rb) and spf_of(ra) != spf_of(rb):  # callar el SPF no es contradecirlo: ese par ya lo juzgó el LLM o una persona
             stats["llm_spf"] += 1
         elif variant_clash(variants_of([origin[r[0]] for r in ra]), variants_of([origin[r[0]] for r in rb])):
             stats["llm_variante"] += 1

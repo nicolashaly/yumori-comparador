@@ -13,7 +13,7 @@ Cuarto criterio del [matching](matching.md), después del texto, el GTIN y el no
   - Reintenta una vez si la salida no es válida. El timeout y los errores de la API vuelven como `error`.
   - Ante el primer timeout o error de la API, la corrida se corta para no atrasar la publicación de la base. Lo pendiente sigue en la próxima corrida.
   - Cada título va con su **variante** entre paréntesis si no la trae (`core.titled`, desde el 2026-12-23): Yeppo pone el tamaño solo ahí, y sin verla la IA unió formatos de 20 ml y packs de 2 con el producto normal.
-- **`match.merge_llm`** (stdlib): une solo los pares `aplicada` o `aprobada` (`db.llm_pairs`) y vuelve a exigir las salvaguardas: misma tienda, pack, miniatura, tamaño y SPF. Cada bloqueo se cuenta en `stats` como `llm_*`.
+- **`match.merge_llm`** (stdlib): une solo los pares `aplicada` o `aprobada` (`db.llm_pairs`) y vuelve a exigir las salvaguardas: misma tienda, pack, miniatura, tamaño, variante y SPF. Cada bloqueo se cuenta en `stats` como `llm_*`. Desde el 2026-12-26 el SPF bloquea solo si ambos lados declaran intensidades distintas: antes también bloqueaba si uno no lo mencionaba, y dejaba fuera 65 pares aprobados (revisados uno por uno, todos el mismo producto). Medido: 10.643 fichas antes y 10.582 después, con alias para todos los ids. Riesgo conocido: una crema que existe con y sin filtro (caso Uriage) depende del juicio del LLM si un título calla el SPF.
 - **`scrape.py`:** al terminar una corrida completa llama a `llm_match.run(db)` y después a `publish_db`, así las decisiones viajan a la EC2 en la misma subida.
 
 ## Configuración (`.env`, ver `.env.example`)

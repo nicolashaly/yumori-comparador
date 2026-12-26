@@ -92,6 +92,21 @@ def test_spf_and_pack_safeguards():
     assert (stats["llm_spf"], stats["llm_pack"], stats["llm_uniones"]) == (1, 1, 0)
 
 
+def test_spf_declared_by_one_side_only():
+    from db import save
+    from match import load_ex
+    db = connect(":memory:")
+    save(db, "a.cl", [item(1, "Aqua Sun Serum SPF50+ 50ml", 10000, "Brand")])
+    save(db, "b.cl", [item(2, "Aqua Sun Serum 50ml", 10000, "Brand")])
+    save(db, "c.cl", [item(3, "Aqua Sun Serum SPF30 50ml", 10000, "Brand")])
+    assert len(load_ex(db)[0]) == 3  # el texto solo no los une
+    decision(db, text_key(db, 1), text_key(db, 2), "aplicada")  # solo uno declara el SPF: se une
+    decision(db, text_key(db, 2), text_key(db, 3), "aplicada")  # el grupo ya es SPF50: el SPF30 no entra
+    groups, info = load_ex(db)
+    assert sorted(sorted(r[0] for r in rows) for rows in groups.values()) == [[1, 2], [3]]
+    assert (info["stats"]["llm_uniones"], info["stats"]["llm_spf"]) == (1, 1)
+
+
 def test_variant_safeguard():
     from db import save
     from match import load_ex
