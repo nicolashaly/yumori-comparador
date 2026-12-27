@@ -47,6 +47,19 @@ def is_pack(text):
     return bool(PACK.search(words(text)))
 
 
+SIZE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(ml|gr|g|oz|kg)\b")
+
+
+def full_title(title, variant):
+    """Título más opción, para la clave. Si el título lista varios tamaños ("Ampoule 30ml/100ml") y la opción elige uno de ellos, manda la opción.
+    Un pack queda igual: sus tamaños son de productos distintos."""
+    sizes = parse(variant)[1] if variant else ()
+    offered = parse(title)[1] if len(sizes) == 1 else ()
+    if len(offered) > 1 and sizes[0] in offered and not is_pack(title):
+        title = SIZE.sub(" ", words(title))
+    return f"{title} {variant or ''}"
+
+
 def parse(text, preserve_spf=True):
     """-> (tokens, sizes, mini). Los tamaños (100ml, 50g) salen de los tokens."""
     s = words(text)
@@ -54,11 +67,11 @@ def parse(text, preserve_spf=True):
         s = re.sub(r"\b(?:spf|fps)\s*(\d+)\s*\+?", r" spf\1 ", s)
     sizes = tuple(sorted(
         n.replace(",", ".") + ("g" if u in ("g", "gr") else u)
-        for n, u in re.findall(r"(\d+(?:[.,]\d+)?)\s*(ml|gr|g|oz|kg)\b", s)
+        for n, u in SIZE.findall(s)
     ))
     if any(x.endswith(("ml", "g")) for x in sizes):
         sizes = tuple(x for x in sizes if not x.endswith("oz"))  # "100 g / 3.52 oz": sobra la de oz
-    s = re.sub(r"(\d+(?:[.,]\d+)?)\s*(ml|gr|g|oz|kg)\b", " ", s)
+    s = SIZE.sub(" ", s)
     # Moonbow escribe "Skin 1004" en el título: sin juntarla la marca no se reconoce. Solo en títulos: el vendor "SKIN 1004" de Bom Beauty
     # trae "Ampoule (2 tamaños)" sin tamaño, y reconocerlo sacaba a Viero y Ahumada de dos grupos buenos (medido el 2026-12-19)
     s = re.sub(r"\bskin 1004\b", "skin1004", s)
@@ -127,7 +140,7 @@ def load_ex(db, gtin=True, preserve_spf=True, llm=True):
             brands.add(b)
     groups = defaultdict(list)
     for r in rows:
-        groups[key_of(r[4], f"{r[2]} {r[3] or ''}", brands, preserve_spf=preserve_spf)].append(r)
+        groups[key_of(r[4], full_title(r[2], r[3]), brands, preserve_spf=preserve_spf)].append(r)
     size_by_gtin(groups)
     # una tienda a veces omite el tamaño en el título: se une al único grupo con tamaño y mismas palabras
     sized = defaultdict(list)

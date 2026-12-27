@@ -148,6 +148,18 @@ def test_same_title_with_two_codes_in_one_store_takes_the_size_of_each_code():
     assert len(load(_gtin_db(*rows[:2]))) == 1  # nadie declara el tamaño: no se adivina, quedan juntos
 
 
+def test_variant_picks_one_of_the_sizes_listed_in_the_title():
+    from match import full_title
+    of = lambda title, variant=None: k("SKIN1004", full_title(title, variant))
+    both = "SKIN1004 Madagascar Centella Ampoule 30ml/100ml"  # Rakuen: una publicación por opción, con los dos tamaños en el título
+    assert of(both, "100ml") == of("SKIN1004 Madagascar Centella Ampoule 100ml")
+    assert of(both, "30 ml") == of("SKIN1004 Madagascar Centella Ampoule 30ml")
+    assert of(both)[2] == ("100ml", "30ml")  # sin opción no se adivina
+    assert full_title(both, "50ml") == f"{both} 50ml"  # la opción no es uno de los tamaños del título
+    pack = "SKIN1004 Set Ampoule 30ml + Toner 100ml"
+    assert full_title(pack, "100ml") == f"{pack} 100ml"  # los tamaños de un pack son de productos distintos
+
+
 def test_similar_joins_a_shorter_name_of_the_same_brand_and_size():
     from match import load_ex
     db = _gtin_db(("a.cl", "Heartleaf Pore Control Cleansing Oil 200ml", None), ("b.cl", "Anua Heartleaf Pore Control Cleansing Oil Renewed 200ml", None),
@@ -195,6 +207,7 @@ if __name__ == "__main__":
     test_gtin_used_twice_by_one_store_identifies_nothing()
     test_product_with_two_gtins_is_not_split_and_is_listed_as_conflict()
     test_same_title_with_two_codes_in_one_store_takes_the_size_of_each_code()
+    test_variant_picks_one_of_the_sizes_listed_in_the_title()
     test_similar_joins_a_shorter_name_of_the_same_brand_and_size()
     test_similar_never_joins_when_in_doubt()
     test_is_pack_words()
