@@ -104,6 +104,7 @@ def seed(path):
     save(db, "foreign.invalid", [item(3, title, 1732, currency="USD"),
                                  item(4, "Foreign Only Toner 250ml", 1732, currency="USD")])
     save(db, "valid.cl", [{**item(1, title), "gtin": "08809416470009"}, {**item(5, "Unavailable Cream 50ml"), "available": 0},
+                         item(10, "Unavailable Cream 100ml", 20000), item(11, "Unavailable Cream 150ml", 24000),  # la de 50 ml, sin stock, los muestra como otros tamaños
                          {**item(9, "Lip Sleeping Mask 20g"), "vendor": "Laneige"},  # marca con 1 producto: bajo BRAND_MIN
                          item(6, "Snail Routine Kit 100ml"),
                          {**item(7, "Cicaplast Balm 40ml"), "vendor": "La Roche-Posay"},
@@ -255,6 +256,11 @@ def verify(origin, api_origin, pid, alias):
                        and a.get("data-captured-at") == observation["captured_at"]
                        and a.get("data-price-amount") == str(observation["price"]["amount"])
                        and a.get("data-currency") == "CLP" for a in doc.prices), (store, observation)
+    # Sin precio por ml propio (sin stock) pero con otros tamaños que sí lo tienen: la ficha abre y los compara (daba 500).
+    sold_out = next(p for p in json.loads(get(api_origin + "/api/v1/products?q=unavailable+cream&sinstock=1&packs=0&seccion=asiatica")[1])["items"] if p["size"] == "50 ml")
+    assert sold_out["unit_price"] is None
+    status, html, _ = get(origin + f"/p/{sold_out['id']}")
+    assert status == 200 and "conviene más el de" in " ".join(Document(html).visible.split()), status
     # Enlaces a tiendas: con utm_source y data-store (el evento de clic de GA4 los reconoce por ese atributo).
     store_links = [a["href"] for t, a in doc.elements if t == "a" and a.get("data-store")]
     assert store_links and all("utm_source=yumori" in href for href in store_links), store_links
@@ -324,7 +330,7 @@ def verify(origin, api_origin, pid, alias):
         assert status == 200 and "noindex" not in robots(Document(html)) and re.search(rf'<link rel="canonical" href="[^"]*{path}"', html), path
         assert "noindex" in robots(Document(get(origin + path + "?cat=facial")[1])), path
     listing = json.loads(get(api_origin + "/api/v1/products?sinstock=1&packs=0&seccion=asiatica&q=unavailable")[1])
-    out = next(p for p in listing["items"] if "Unavailable Cream" in p["name"])
+    out = next(p for p in listing["items"] if not p["available"])
     assert lds(get(origin + f"/p/{out['id']}")[1]) == ["BreadcrumbList"], out
     # Sitemap: los productos de la API (los que una tienda chilena aún lista), cada uno con su lastmod.
     expected = {f"{origin}/p/{p['id']}": p["lastmod"] for p in json.loads(get(api_origin + "/api/v1/sitemap")[1])["products"]}

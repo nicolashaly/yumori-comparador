@@ -125,6 +125,7 @@ export default async function ProductPage({ params, searchParams }: {
   const categoryPath = listingPath(p.section === 'dermocosmetica' ? '/dermocosmetica' : '/explorar', { cat: p.category });
   const bestOffers = p.best_store_ids.map(store => p.domestic_offers.find(offer => offer.store === store)).filter((offer): offer is Offer => !!offer);
   const sizeName = (s: { size: string; mini: boolean }) => `${s.size}${s.mini ? ' mini' : ''}`;
+  const sizeUnit = p.sizes[0]?.product.unit_price?.unit;  // de la lista: el producto de la ficha puede no tener precio por ml (sin stock) aunque sus otros tamaños sí
   const cheapest = p.sizes.filter(row => row.lowest_unit_price).map(row => row.product);
   const primaryOffers = p.primary_offer_store_ids.map(store => [...p.domestic_offers, ...p.international_offers].find(offer => offer.store === store)).filter((offer): offer is Offer => !!offer);
   // La tarjeta solo afirma lo que la ficha: precio confirmado en Chile, estimado con "≈" o ningún precio.
@@ -157,7 +158,7 @@ export default async function ProductPage({ params, searchParams }: {
           {p.timing.verdict !== 'habitual' && <span className="muted">Lo habitual es <Price value={p.timing.usual_price} />, según {p.timing.days} días de historial</span>}</p>}
         {p.unit_price && !p.sizes.length && <p className="unit-price">{unitPrice(p.unit_price)}</p>}
         {p.sizes.length > 0 && <div className="sizes">
-          <p>{cheapest.length === p.sizes.length ? `Todos los tamaños cuestan lo mismo por ${p.unit_price!.unit}` : <>Por {p.unit_price!.unit} conviene más el de <strong>{cheapest.map(sizeName).join(' y ')}</strong></>}</p>
+          <p>{cheapest.length === p.sizes.length ? `Todos los tamaños cuestan lo mismo por ${sizeUnit}` : <>Por {sizeUnit} conviene más el de <strong>{cheapest.map(sizeName).join(' y ')}</strong></>}</p>
           <ul>{p.sizes.map(({ product: s, current, lowest_unit_price }) => <li key={s.id}><a href={`/p/${s.id}`} className={lowest_unit_price ? 'size size-best' : 'size'} aria-current={current ? 'page' : undefined}><b>{sizeName(s)}</b><span>{unitPrice(s.unit_price!)}</span></a></li>)}</ul>
         </div>}
         {p.price_spread_warning && <p className="warn small" role="note">La diferencia entre tiendas es grande: confirma que sea el mismo tamaño y versión antes de comprar.</p>}
