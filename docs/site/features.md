@@ -133,6 +133,7 @@ Ver [ADR-006](../decisions/ADR-006-ofertas-contra-historial-propio.md).
   - **Rota cada hora:** el orden dentro de cada tienda sale de un sorteo con la hora como semilla (mismo resultado durante toda esa hora).
   - **Con mouse** (`(hover: hover) and (pointer: fine)`) avanza sola una tarjeta cada 5 s, con flechas y pausa; se detiene con el mouse encima o el foco dentro, y no avanza sola con `prefers-reduced-motion`. **En celular y tablet** no se mueve sola: se desliza con el dedo (`scroll-snap`) y se asoma la tarjeta siguiente como pista. Sin JS, se desliza igual.
   - Lleva la nota "No es publicidad".
+- **Aviso de TikTok (2026-12-28):** bajo la franja de ofertas del inicio, un aviso grande y llamativo (`frontend/app/tiktok-callout.tsx`) que lleva a `@yumori_chile`. Es solo un enlace: no carga nada de TikTok, y el celular es un dibujo propio, sin precios que envejezcan.
 - **"Ver las N ofertas"** lleva a Explorar con `oferta=1&orden=descuento`, y N es exactamente el total que se ve ahí (lo verifica una prueba). `Catalog.deals` (resumen por tienda) se mantiene para los conteos.
 - **Etiqueta "−N%"** en las cards y en las sugerencias.
 - **Precio "antes" tachado** al lado del precio, en las cards y en las sugerencias, solo cuando hay etiqueta "−N%" (`server.was`, `Product.drop_ref`, `Offer.ref`). Es la misma referencia del descuento (el precio más alto que vimos en esa tienda en los últimos 14 días), **nunca el precio tachado que publica la tienda**. Con varias tiendas, es el de la tienda con el mejor precio que más bajó (2026-10-04).

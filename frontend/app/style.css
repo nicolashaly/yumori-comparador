@@ -484,3 +484,18 @@ body:has(.hero) .sakura { position: absolute; inset: 0 0 auto; height: 38rem; ba
   ::view-transition-group(*) { animation-duration: 260ms; animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1); }
   ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; }
 }
+
+/* Aviso de TikTok en el inicio: siempre oscuro, igual en ambos temas */
+.tiktok-callout { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--s-6); margin-block: var(--s-7) var(--s-6); padding: var(--s-6) clamp(1.5rem, 6vw, 5rem); overflow: hidden; border-radius: var(--r-lg); color: #fff;
+  background: radial-gradient(circle at 88% 15%, rgb(254 44 85 / .6), transparent 45%), radial-gradient(circle at 62% 115%, rgb(37 244 238 / .4), transparent 45%), #17111B; transition: transform var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease); }
+.tiktok-callout:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
+.tiktok-text { display: grid; justify-items: start; gap: var(--s-3); max-width: 34rem; font-size: 1.05rem; }
+.tiktok-text b { font: 600 clamp(2rem, 5.5vw, 3.25rem)/1.05 var(--font-display); letter-spacing: -0.01em; text-shadow: -2px -1px 0 rgb(37 244 238 / .75), 2px 1px 0 rgb(254 44 85 / .85); }
+.tiktok-handle { display: inline-flex; align-items: center; gap: var(--s-3); font-weight: 700; }
+.tiktok-cta { margin-top: var(--s-2); padding: .8rem 1.75rem; border-radius: var(--r-pill); background: #fff; color: #17111B; font-weight: 700; }
+.tiktok-callout:hover .tiktok-cta { background: var(--rose); color: var(--rose-ink); }
+.tiktok-phone { flex: none; width: 11.5rem; margin-block: -1rem -4.5rem; transform: rotate(7deg); }
+.tiktok-play { transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: no-preference) { .tiktok-play { animation: tiktok-pulse 2.4s var(--ease) infinite; } }
+@keyframes tiktok-pulse { 50% { transform: scale(1.14); } }
+@media (max-width: 640px) { .tiktok-callout { gap: var(--s-3); padding: var(--s-5); } .tiktok-text { font-size: var(--fs-sm); } .tiktok-phone { width: 7rem; margin-right: -1rem; } }

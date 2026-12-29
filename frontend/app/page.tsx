@@ -5,6 +5,7 @@ import { Card, Failure, Price } from './components';
 import ProductImage from './product-image';
 import HomeDecor from './home-decor';
 import DealsCarousel from './deals-carousel';
+import TikTokCallout from './tiktok-callout';
 
 import { SITE_DESC, abs, jsonLd } from '../lib/seo';
 
@@ -114,6 +115,8 @@ export default async function Home() {
           {home.deals.map(product => <Card key={product.id} p={product} />)}
         </DealsCarousel>
       )}
+
+      <TikTokCallout />
 
       <nav className="chips" aria-label="Descubre">
         {[['/rutina', 'Arma tu rutina'], ['/regalos', 'Regalos'], ['/novedades', 'Recién llegados'], ['/novedades/stock', 'Volvió el stock'], ['/minis', 'Minis'], ['/ingredientes', 'Por ingrediente']]
