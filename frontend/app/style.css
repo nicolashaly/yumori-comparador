@@ -486,7 +486,7 @@ body:has(.hero) .sakura { position: absolute; inset: 0 0 auto; height: 38rem; ba
 }
 
 /* Aviso de TikTok en el inicio: siempre oscuro, igual en ambos temas */
-.tiktok-callout { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--s-6); margin-block: var(--s-7) var(--s-6); padding: var(--s-6) clamp(1.5rem, 6vw, 5rem); overflow: hidden; border-radius: var(--r-lg); color: #fff;
+.tiktok-callout { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--s-6); margin-block: 0 var(--s-6); padding: var(--s-6) clamp(1.5rem, 6vw, 5rem); overflow: hidden; border-radius: var(--r-lg); color: #fff;
   background: radial-gradient(circle at 88% 15%, rgb(254 44 85 / .6), transparent 45%), radial-gradient(circle at 62% 115%, rgb(37 244 238 / .4), transparent 45%), #17111B; transition: transform var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease); }
 .tiktok-callout:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
 .tiktok-text { display: grid; justify-items: start; gap: var(--s-3); max-width: 34rem; font-size: 1.05rem; }

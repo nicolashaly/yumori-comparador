@@ -77,6 +77,8 @@ export default async function Home() {
         </div>
       </section>
 
+      <TikTokCallout />
+
       {data.live_event && home.live_event_summary && home.live_event_summary.product_count > 0 && (
         <a className="event-callout" href={`/${data.live_event.slug}`}>
           <span>
@@ -115,8 +117,6 @@ export default async function Home() {
           {home.deals.map(product => <Card key={product.id} p={product} />)}
         </DealsCarousel>
       )}
-
-      <TikTokCallout />
 
       <nav className="chips" aria-label="Descubre">
         {[['/rutina', 'Arma tu rutina'], ['/regalos', 'Regalos'], ['/novedades', 'Recién llegados'], ['/novedades/stock', 'Volvió el stock'], ['/minis', 'Minis'], ['/ingredientes', 'Por ingrediente']]
