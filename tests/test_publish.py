@@ -3,7 +3,7 @@ import json
 import subprocess
 import sys
 import tempfile
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -49,6 +49,27 @@ def test_uploads_then_moves_atomically_and_cleans_copy():
         assert "llave.pem" in scp and "BatchMode=yes" in scp
         assert ssh[0] == "ssh" and ssh[-1] == "cp -p yumori/data/yumori.db yumori/data/yumori.db.anterior; mv yumori/data/yumori.db.nueva yumori/data/yumori.db"
         assert not (tmp / "yumori-subir.db").exists()
+
+
+def test_published_ids_are_recorded_so_a_later_merge_keeps_the_link():
+    with setup() as tmp, patch.object(publish_db.subprocess, "run"), patch.object(publish_db, "notify_indexnow"):
+        assert publish_db.publish() is True
+        with closing(connect(tmp / "yumori.db")) as db:
+            old, = db.execute("SELECT pid FROM listing").fetchone()
+            assert old
+            db.execute("UPDATE listing SET title = 'Toner 200ml'")  # cambia la clave, como al aprobar una unión
+            db.commit()
+        assert publish_db.publish() is True
+        with closing(connect(tmp / "yumori.db")) as db:
+            new, = db.execute("SELECT pid FROM listing").fetchone()
+            assert new != old and db.execute("SELECT old_id, new_id FROM product_alias").fetchall() == [(old, new)]
+
+
+def test_failure_recording_ids_does_not_stop_the_upload():
+    with setup(), patch.object(publish_db.subprocess, "run") as run, patch.object(publish_db, "notify_indexnow"), \
+            patch("catalog.Catalog", side_effect=RuntimeError("x")):
+        assert publish_db.publish() is True
+        assert run.call_count == 2
 
 
 def test_failed_upload_is_reported_not_raised_and_never_moves_the_db():

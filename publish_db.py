@@ -16,7 +16,7 @@ from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
-from db import DB
+from db import DB, connect
 from scrapers.http import UA, log
 
 CONFIG = DB.parent / "publish.json"
@@ -44,6 +44,18 @@ def snapshot():
         dst.close(); src.close()
 
 
+def record_ids():
+    """Anota en la base local los ids que se van a publicar (listing.pid y alias). El servidor anota los suyos en su copia, que la próxima subida
+    reemplaza: sin esto, un producto nuevo que después se une a otro deja su enlace en 404. Nunca lanza: es mejor publicar sin alias que no publicar."""
+    try:
+        from catalog import Catalog  # tardío, como en changed_urls
+        with closing(connect(DB)) as db:
+            if not Catalog(db).synced:
+                log("publicar: no se pudieron anotar los ids (base ocupada)")
+    except Exception as e:
+        log(f"publicar: ERROR al anotar los ids: {e!r}"[:300])
+
+
 def publish():
     """-> True si la base quedó subida; None si no está configurado; False si falló (nunca lanza: no debe romper el scraping)."""
     if not CONFIG.exists():
@@ -54,6 +66,7 @@ def publish():
         target = f"{cfg['user']}@{cfg['host']}"
         remote = cfg.get("remote_dir", "yumori/data").strip("/")
         opts = ["-i", cfg["key"], *SSH]
+        record_ids()
         snapshot()
         run(["scp", "-C", *opts, str(COPY), f"{target}:{remote}/yumori.db.nueva"])
         # Se guarda la versión anterior (una sola) por si una corrida mala llega a publicarse; mv en la misma carpeta es atómico.
